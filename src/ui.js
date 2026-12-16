@@ -37,7 +37,21 @@ export class UI {
   constructor(app) {
     this.app = app; this.tab = 'head'; this.toastT = 0; this.markers = [];
     $('pauseBtn').addEventListener('click', () => app.pause());
-    window.addEventListener('keydown', (e) => { if (e.code === 'Escape' && app.mode === 'run' && !app.paused) app.pause(); });
+    window.addEventListener('keydown', (e) => this.onKey(e));
+    document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && app.mode === 'run' && !app.paused && app.game.state === 'run') app.pause(); });
+  }
+
+  vis(id) { return !$(id).classList.contains('hidden'); }
+  onKey(e) {
+    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return; const k = e.code, app = this.app, enter = k === 'Enter' || k === 'NumpadEnter' || k === 'Space';
+    if (this.vis('levelup')) {
+      const m = /^(Digit|Numpad)([1-4])$/.exec(k); if (m) { const c = $('levelup').querySelectorAll('.mcard')[+m[2] - 1]; if (c) { e.preventDefault(); c.click(); } } else if (k === 'KeyR') { const r = $('rrBtn'); if (r) r.click(); }
+    } else if (this.vis('help')) { if (enter) { e.preventDefault(); $('hOk').click(); } }
+    else if (this.vis('result')) { if (enter) { e.preventDefault(); $('rBtn').click(); } }
+    else if (this.vis('pause')) { if (k === 'Escape' || k === 'KeyP' || enter) { e.preventDefault(); const b = $('sBack'); if (b) b.click(); } }
+    else if (this.vis('title')) { if (enter) { e.preventDefault(); $('tStart').click(); } }
+    else if (this.vis('lab')) { if (k === 'Enter') { e.preventDefault(); $('huntBtn').click(); } }
+    else if (k === 'Escape' && app.mode === 'run' && !app.paused) app.pause();
   }
 
   // ---------------- title ----------------
@@ -45,7 +59,7 @@ export class UI {
     const s = this.app.save, el = $('title'); el.classList.remove('hidden');
     el.innerHTML = `<h1>HOLLOWBORN</h1><div class="sub">The Hunt Is Hunger</div>
       <p class="lore">Your kind descend on worlds the way winter does. Each death is only a molting. Wake in the Womb-Throne, remake your flesh, and go back down to the lantern-lit lands.</p>
-      <button class="btn pulse" id="tStart">${s.stats.runs ? 'Return to the throne' : 'Awaken'}</button>
+      <button class="btn pulse" id="tStart">${s.stats.runs ? 'Return to the throne' : 'Awaken'}</button><div class="keyhint">Press Enter</div>
       <div class="best">${s.stats.runs ? `Hunts: ${s.stats.runs} · Prey devoured: ${s.stats.kills} · Worlds conquered: ${s.stats.wins}` : 'Best played on a phone, held sideways'}</div>`;
     $('tStart').onclick = () => { Sound.init(); Sound.play('roar'); this.tryFullscreen(); el.classList.add('hidden'); this.app.toLab(); };
   }
@@ -147,7 +161,7 @@ export class UI {
     const bm = document.createElement('div'); bm.className = 'mk boss hidden'; bm.innerHTML = '<b>☀</b><span></span>'; comp.appendChild(bm); this.bossMk = { el: bm, glyph: bm.firstChild, txt: bm.lastChild };
     this.lastHp = -1; this.hudCache = {};
   }
-  endHud() { $('hud').classList.add('hidden'); $('touchLayer').classList.add('hidden'); this.app.input.enabled = false; this.app.input.reset(); }
+  endHud() { this.app.input.releaseLock(); $('hud').classList.add('hidden'); $('touchLayer').classList.add('hidden'); this.app.input.enabled = false; this.app.input.reset(); }
   hitMarker(kill) { const c = $('cross'); c.className = kill ? 'kill' : 'hit'; clearTimeout(this._hm); this._hm = setTimeout(() => (c.className = ''), kill ? 160 : 70); }
   hurt(frac, src, game) {
     const el = $('hitdir'); if (!src) return; const p = game.player;
@@ -180,25 +194,26 @@ export class UI {
     const g = Math.abs(rel) > 1.75 ? (rel > 0 ? '◀' : '▶') : (m.el.classList.contains('boss') ? '☀' : '◆'); if (m.glyph.textContent !== g) m.glyph.textContent = g; m.txt.textContent = Math.round(dist) + 'm';
   }
   hudSlow(game) {
+    const lh = $('lockHint'); if (lh) lh.classList.toggle('on', !this.app.input.touchMode && !document.pointerLockElement);
     const p = game.player; $('hpBar').lastChild.textContent = `${Math.max(0, Math.ceil(p.hp))} / ${p.maxHp}`; $('lvl').textContent = `LV ${p.level}  ·  ${game.killsTotal} SLAIN`;
     $('objective').textContent = game.phase === 'boss' ? 'SLAY THE RADIANT WARDEN' : `HEARTLANTERNS  ${game.conquered} / ${game.world.settlements.length}`;
   }
 
   // ---------------- level up ----------------
   showLevelUp(game, choices) {
-    const el = $('levelup'); el.classList.remove('hidden'); this.app.input.reset(); const p = game.player;
+    const el = $('levelup'); el.classList.remove('hidden'); this.app.input.releaseLock(); this.app.input.reset(); const p = game.player;
     el.innerHTML = `<h2>Mutate</h2><div class="sub">Level ${p.level}. Choose how the flesh changes.</div><div class="choices">${choices.map((m, i) => {
       const n = game.mutStacks[m.id] || 0;
-      return `<div class="mcard r${m.rarity}" data-i="${i}"><h3>${m.name}</h3><p>${m.desc}</p><small>${m.rarity === 2 ? 'Rare · ' : m.rarity === 1 ? 'Uncommon · ' : ''}${n ? 'Rank ' + (n + 1) + '/' + m.max : 'New'}</small></div>`;
-    }).join('')}</div>${p.rerolls > 0 ? `<button class="btn sm ghost" id="rrBtn" style="margin-top:2.5vmin">Reroll (${p.rerolls})</button>` : ''}`;
-    el.querySelectorAll('.mcard').forEach((c) => (c.onclick = () => game.pickMutation(game.levelChoices[+c.dataset.i])));
+      return `<div class="mcard r${m.rarity}" data-i="${i}"><h3><span class="kbd">${i + 1}</span>${m.name}</h3><p>${m.desc}</p><small>${m.rarity === 2 ? 'Rare · ' : m.rarity === 1 ? 'Uncommon · ' : ''}${n ? 'Rank ' + (n + 1) + '/' + m.max : 'New'}</small></div>`;
+    }).join('')}</div>${p.rerolls > 0 ? `<button class="btn sm ghost" id="rrBtn" style="margin-top:2.5vmin"><span class="kbd">R</span>Reroll (${p.rerolls})</button>` : ''}<div class="keyhint">Click a mutation, or press ${choices.map((_, i) => i + 1).join(' / ')}${p.rerolls > 0 ? ' · R to reroll' : ''}</div>`;
+    el.querySelectorAll('.mcard').forEach((c) => (c.onclick = () => { game.pickMutation(game.levelChoices[+c.dataset.i]); if (this.lastPickByClick !== false) this.app.input.requestLock(); }));
     const rr = $('rrBtn'); if (rr) rr.onclick = () => { game.rerollLevelUp(); Sound.play('ui'); };
   }
   hideLevelUp() { $('levelup').classList.add('hidden'); }
 
   // ---------------- pause / settings ----------------
   showPause() {
-    const el = $('pause'); el.classList.remove('hidden'); this.app.input.reset(); this.renderSettings(el, true);
+    const el = $('pause'); el.classList.remove('hidden'); this.app.input.releaseLock(); this.app.input.reset(); this.renderSettings(el, true);
   }
   hidePause() { $('pause').classList.add('hidden'); }
   showSettings() {
@@ -208,41 +223,41 @@ export class UI {
     const app = this.app, s = app.save;
     el.innerHTML = `<h2>${inRun ? 'Paused' : 'Settings'}</h2><div class="set">
       <div class="row"><span>Look sensitivity</span><input type="range" min="0.5" max="2.2" step="0.05" value="${s.sens}" id="sSens" style="width:40%"></div>
-      <div class="row"><span>Auto-fire (touch)</span><button id="sAuto" class="${s.autofire ? 'on' : ''}">${s.autofire ? 'ON' : 'OFF'}</button></div>
+      <div class="row touchonly"><span>Auto-fire (touch)</span><button id="sAuto" class="${s.autofire ? 'on' : ''}">${s.autofire ? 'ON' : 'OFF'}</button></div>
       <div class="row"><span>Graphics</span><button id="sQual">${s.quality.toUpperCase()}</button></div>
       <div class="row"><span>Sound</span><button id="sSnd" class="${Sound.isMuted() ? '' : 'on'}">${Sound.isMuted() ? 'OFF' : 'ON'}</button></div></div>
-      <div style="display:flex;gap:2vmin;margin-top:3vmin;flex-wrap:wrap;justify-content:center"><button class="btn" id="sBack">${inRun ? 'Resume' : 'Close'}</button>${inRun ? '<button class="btn ghost" id="sQuit">Abandon the hunt</button>' : ''}${!inRun ? '<button class="btn ghost sm" id="sWipe">Reset progress</button>' : ''}</div>`;
+      <div style="display:flex;gap:2vmin;margin-top:3vmin;flex-wrap:wrap;justify-content:center"><button class="btn" id="sBack">${inRun ? 'Resume' : 'Close'}</button>${inRun ? '<button class="btn ghost" id="sQuit">Abandon the hunt</button>' : ''}${!inRun ? '<button class="btn ghost sm" id="sWipe">Reset progress</button>' : ''}</div><div class="keyhint">${inRun ? 'Esc or Enter to resume' : 'Esc to close'}</div>`;
     $('sSens').oninput = (e) => { s.sens = +e.target.value; app.persist(); }; $('sSens').addEventListener('pointerdown', (e) => e.stopPropagation());
     $('sAuto').onclick = () => { s.autofire = !s.autofire; app.persist(); this.renderSettings(el, inRun); };
     $('sQual').onclick = () => { const o = ['auto', 'low', 'med', 'high']; s.quality = o[(o.indexOf(s.quality) + 1) % 4]; app.persist(); app.applyQuality(); this.renderSettings(el, inRun); };
     $('sSnd').onclick = () => { Sound.setMuted(!Sound.isMuted()); s.muted = Sound.isMuted(); app.persist(); this.renderSettings(el, inRun); };
-    $('sBack').onclick = () => { if (inRun) app.resume(); else this.hidePause(); };
+    $('sBack').onclick = () => { if (inRun) { app.resume(); app.input.requestLock(); } else this.hidePause(); };
     if (inRun) $('sQuit').onclick = () => { this.hidePause(); app.paused = false; app.game.endRun(false); };
     else $('sWipe').onclick = () => { if ($('sWipe').dataset.sure) { app.wipe(); } else { $('sWipe').dataset.sure = 1; $('sWipe').textContent = 'Tap again to erase'; } };
   }
 
   // ---------------- help ----------------
   showHelp(cb) {
-    const el = $('help'); el.classList.remove('hidden');
+    const el = $('help'); el.classList.remove('hidden'); this.app.input.releaseLock();
     const touch = this.app.input.touchMode;
     el.innerHTML = `<h2>The Hunt</h2><ul class="help">
       ${touch ? `<li><b>Left thumb</b>: drag to fly. Push forward to fly where you look, even up and down.</li><li><b>Right thumb</b>: drag to look around.</li><li><b>FIRE</b> shoots (auto-fire also helps aim). <b>CLAW</b> strikes. <b>ROAR</b> unleashes your organ. <b>BOOST</b> to speed through.</li>`
       : `<li><b>WASD</b> fly where you look · <b>Space/Ctrl</b> rise/dive · <b>Mouse</b> look (click to capture) · <b>LMB</b> fire · <b>F</b> claw · <b>Q</b> roar · <b>Shift</b> boost.</li>`}
       <li>Devour the <b>Lanternfolk</b> to grow stronger. Choose a mutation each level.</li>
       <li>Shatter every <b>Heartlantern</b> to conquer the villages. Then the <b>Radiant Warden</b> comes.</li>
-      <li>You <b>will</b> die. Essence earned lets you evolve between hunts.</li></ul><button class="btn pulse" id="hOk">Hunt</button>`;
-    $('hOk').onclick = () => { el.classList.add('hidden'); cb(); };
+      <li>You <b>will</b> die. Essence earned lets you evolve between hunts.</li></ul><button class="btn pulse" id="hOk">Hunt</button><div class="keyhint">Press Enter to begin</div>`;
+    $('hOk').onclick = () => { el.classList.add('hidden'); cb(); this.app.input.requestLock(); };
   }
 
   // ---------------- results ----------------
   showResult(game, r) {
-    const app = this.app, s = app.save, el = $('result'); el.classList.remove('hidden');
+    const app = this.app, s = app.save, el = $('result'); el.classList.remove('hidden'); app.input.releaseLock();
     const d = r.kdetail;
     el.innerHTML = `<h2>${r.win ? 'The World Is Yours' : 'You Have Fallen'}</h2><div class="sub">${r.win ? 'Nothing remains but the dark, and you.' : 'The flesh is only a vessel. Return and remake it.'}</div>
       <div class="rows">Survived <b>${fmtTime(r.time)}</b> · Level <b>${r.level}</b> · Villages fallen <b>${r.conquered}/${r.total}</b><br>Slain <b>${r.kills}</b> (${d.villager} folk, ${d.militia} watchmen, ${d.zealot} zealots, ${d.tower} towers, ${d.wisp} wisps)<br>Dread ${r.dread} · essence ×${r.mul.toFixed(2)}</div>
       <div class="big">◈ +<span id="essCount">0</span></div>
       <div class="muts">${r.mutations.length ? 'Mutations: ' + r.mutations.join(' · ') : 'No mutations this hunt.'}</div>
-      <button class="btn pulse" id="rBtn">Re-form</button>`;
+      <button class="btn pulse" id="rBtn">Re-form</button><div class="keyhint">Press Enter to continue</div>`;
     s.essence += r.essence; s.stats.runs++; s.stats.kills += r.kills; s.stats.bestTime = Math.max(s.stats.bestTime, r.time); s.stats.bestConquest = Math.max(s.stats.bestConquest, r.conquered);
     if (r.win) { s.stats.wins++; if (s.dread === s.dreadUnlocked && s.dreadUnlocked < 5) { s.dreadUnlocked++; setTimeout(() => this.toast(`Dread ${s.dreadUnlocked} unlocked`, 3000), 800); } }
     app.persist();

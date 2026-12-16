@@ -73,7 +73,10 @@ function frame(now) {
     gfx.render(g.scene, g.camera, dt);
   } else { app.lab.update(dt); gfx.render(app.lab.scene, app.lab.camera, dt); }
 }
-window.addEventListener('resize', () => { app.lab.resize(); if (app.game.scene) app.game.resize(); });
+let lastW = 0, lastH = 0;
+const onResize = () => { const w = window.innerWidth, h = window.innerHeight; if (w === lastW && h === lastH) return; lastW = w; lastH = h; gfx.resize(); app.lab.resize(); if (app.game.scene) app.game.resize(); };
+window.addEventListener('resize', onResize); window.addEventListener('orientationchange', () => setTimeout(onResize, 120));
+try { new ResizeObserver(onResize).observe(document.documentElement); } catch (_) {}
 document.addEventListener('visibilitychange', () => { if (document.hidden && app.mode === 'run') app.pause(); last = performance.now(); });
 document.addEventListener('gesturestart', (e) => e.preventDefault());
 document.addEventListener('dblclick', (e) => e.preventDefault());

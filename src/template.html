@@ -10,10 +10,10 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&family=Spectral:ital,wght@0,400;0,600;1,400&display=swap">
 <style>
-:root{--red:#d4182e;--red2:#7a0b19;--bone:#ece3d1;--gold:#e2bd62;--ink:#07040a;--glow:#b24bff;--vm:min(1vw,1.7vh);
+:root{--red:#d4182e;--red2:#7a0b19;--bone:#ece3d1;--gold:#e2bd62;--ink:#07040a;--glow:#b24bff;--vm:clamp(4.2px,min(1vw,1.7vh),10.5px);
   --sa-t:env(safe-area-inset-top,0px);--sa-r:env(safe-area-inset-right,0px);--sa-b:env(safe-area-inset-bottom,0px);--sa-l:env(safe-area-inset-left,0px)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-html,body{margin:0;height:100%;background:#050308;color:var(--bone);font-family:'Spectral',Georgia,'Times New Roman',serif;overflow:hidden;overscroll-behavior:none;touch-action:none}
+html,body{margin:0;position:fixed;inset:0;width:100%;height:100%;background:#050308;color:var(--bone);font-family:'Spectral',Georgia,'Times New Roman',serif;overflow:hidden;overscroll-behavior:none;touch-action:none}
 canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
 #ui{position:fixed;inset:0;pointer-events:none}
 .hidden{display:none!important}
@@ -47,6 +47,8 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;touch-
 .panel{pointer-events:auto;display:flex;flex-direction:column;min-height:0;background:linear-gradient(180deg,#0a0610e8,#08040cf4);border-left:1px solid #ffffff18;border-top:1px solid #ffffff18;backdrop-filter:none}
 .tabs{display:flex;overflow-x:auto;gap:2px;padding:calc(var(--vm)*1) calc(var(--vm)*1) 0;scrollbar-width:none;touch-action:pan-x;flex:none}
 .tabs::-webkit-scrollbar{display:none}
+@media (pointer:fine) and (min-width:700px){.tabs{flex-wrap:wrap;overflow-x:visible}.tab{padding:calc(var(--vm)*1.1) calc(var(--vm)*1.7)}}
+.tabbody::-webkit-scrollbar{width:8px}.tabbody::-webkit-scrollbar-thumb{background:#ffffff30;border-radius:4px}.tabbody{scrollbar-width:thin;scrollbar-color:#ffffff30 transparent}
 .tab{flex:none;padding:calc(var(--vm)*1.5) calc(var(--vm)*2.2);font-family:'Cinzel',serif;font-size:calc(var(--vm)*2);letter-spacing:.1em;text-transform:uppercase;border-bottom:2px solid transparent;opacity:.6}
 .tab.on{opacity:1;color:#fff;border-color:var(--red);text-shadow:0 0 10px var(--red)}
 .tab .dot{display:inline-block;width:.5em;height:.5em;border-radius:50%;background:var(--gold);margin-left:.4em;vertical-align:middle;box-shadow:0 0 6px var(--gold)}
@@ -89,7 +91,7 @@ input[type=range]::-moz-range-thumb{width:calc(var(--vm)*4);height:calc(var(--vm
 
 /* landscape: panel on the right */
 @media (orientation:landscape){
-  :root{--pw:min(46vw,560px)}
+  :root{--pw:min(46vw,640px)}
   .labtop{position:absolute;left:0;top:0;right:var(--pw);padding-left:calc(var(--vm)*2.5 + var(--sa-l));padding-top:calc(var(--vm)*1.5 + var(--sa-t))}
   .labmain{position:absolute;inset:0}
   #labdrag .hint{display:none}
@@ -151,7 +153,7 @@ body:not(.touch) #bFire,body:not(.touch) #bClaw,body:not(.touch) #bSpec,body:not
 body.touch #kbHint{display:none}
 
 /* ---------- overlays ---------- */
-.ov{z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:auto;background:radial-gradient(ellipse at center,#12040acc,#050308f2);padding:var(--sa-t) calc(var(--vm)*2 + var(--sa-r)) var(--sa-b) calc(var(--vm)*2 + var(--sa-l));text-align:center;overflow-y:auto}
+.ov{z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:auto;background:radial-gradient(ellipse at center,#12040af2,#050308fa);padding:var(--sa-t) calc(var(--vm)*2 + var(--sa-r)) var(--sa-b) calc(var(--vm)*2 + var(--sa-l));text-align:center;overflow-y:auto}
 .ov h2{font-family:'Cinzel',serif;font-weight:900;font-size:calc(var(--vm)*6);letter-spacing:.14em;margin:0 0 calc(var(--vm)*1.5);text-shadow:0 0 24px var(--red);text-transform:uppercase}
 .ov .sub{opacity:.7;font-style:italic;margin-bottom:calc(var(--vm)*2.5);font-size:calc(var(--vm)*2.3)}
 .choices{display:flex;gap:calc(var(--vm)*2);justify-content:center;flex-wrap:wrap;max-width:100%}
@@ -173,6 +175,21 @@ body.touch #kbHint{display:none}
 .help{max-width:min(92vw,64ch);text-align:left;font-size:calc(var(--vm)*2.3);line-height:1.55}
 .help li{margin-bottom:.4em}.help b{color:var(--gold);font-family:'Cinzel',serif;font-size:.92em;letter-spacing:.06em}
 #rotate{position:absolute;left:50%;bottom:calc(var(--vm)*14);transform:translateX(-50%);font-size:calc(var(--vm)*1.9);opacity:.0;transition:opacity .4s;letter-spacing:.08em;text-align:center;color:var(--gold);pointer-events:none;white-space:nowrap}
+
+@media (hover:hover) and (pointer:fine){
+  .btn:hover{filter:brightness(1.25);transform:translateY(-1px)}.btn.ghost:hover{border-color:#ffffff66}
+  .tab:hover{opacity:1}.card:hover{border-color:#ffffff44;background:#1a1424}.card.eq:hover{border-color:var(--red)}
+  .mcard:hover{transform:translateY(-4px);border-color:var(--red);box-shadow:0 0 30px #d4182e55;cursor:pointer}
+  .sw:hover{border-color:#fff}.set .row button:hover{border-color:#fff}.gen:hover{border-color:#ffffff44}
+  .tbtn{cursor:pointer}.card,.tab,.btn,.sw,button{cursor:pointer}
+}
+.kbd{display:none;font-family:'Cinzel',serif;font-size:calc(var(--vm)*1.8);border:1px solid #ffffff55;border-radius:4px;padding:.05em .55em;margin-right:.6em;opacity:.85;vertical-align:middle}
+.keyhint{margin-top:calc(var(--vm)*2.2);font-size:calc(var(--vm)*1.8);opacity:.6;letter-spacing:.1em;display:none}
+@media (pointer:fine){.kbd{display:inline-block}.keyhint{display:block}}
+body.touch .kbd,body.touch .keyhint{display:none!important}
+body:not(.touch) .touchonly{display:none}
+#lockHint{position:absolute;left:50%;bottom:calc(var(--vm)*6);transform:translateX(-50%);font-size:calc(var(--vm)*2);letter-spacing:.1em;background:#000a;border:1px solid #ffffff33;border-radius:6px;padding:calc(var(--vm)*.8) calc(var(--vm)*2);white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .25s}
+#lockHint.on{opacity:.95}
 </style>
 </head>
 <body>
@@ -188,7 +205,8 @@ body.touch #kbHint{display:none}
     <div id="cross"></div><div id="tgt"><span></span><div class="bar"><i></i></div></div>
     <div id="hitdir"><i></i></div>
     <div id="toast"></div>
-    <div id="kbHint">WASD fly · mouse look · click fire · F claw · Q roar · Shift boost · Space rise · Esc pause</div>
+    <div id="lockHint">Click the game to lock the mouse for aiming (or hold a mouse button and drag to look)</div>
+    <div id="kbHint">WASD fly · mouse or arrow keys look (click to lock mouse) · click fire · F claw · Q roar · Shift boost · Space rise · Esc pause</div>
   </div>
   <div id="touchLayer" class="hidden">
     <div id="stickBase"></div><div id="stickKnob"></div>

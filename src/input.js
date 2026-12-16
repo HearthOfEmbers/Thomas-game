@@ -5,14 +5,18 @@ export function createInput() {
   const I = {
     touchMode: isTouch(), fire: false, boost: false, up: false, down: false, enabled: false,
     lx: 0, ly: 0, sx: 0, sy: 0, keys: {}, press: {}, stickId: null, lookId: null, sens: 1,
-    consumeLook() { const r = { x: I.lx, y: I.ly }; I.lx = 0; I.ly = 0; return r; },
+    consumeLook(dt = 0) {
+      const k = I.keys, r = { x: I.lx + ((k.ArrowRight ? 1 : 0) - (k.ArrowLeft ? 1 : 0)) * dt * 2.2, y: I.ly + ((k.ArrowDown ? 1 : 0) - (k.ArrowUp ? 1 : 0)) * dt * 1.6 }; I.lx = 0; I.ly = 0; return r;
+    },
     move() {
       if (I.stickId !== null) return { x: I.sx, y: I.sy };
-      const k = I.keys; return { x: (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0), y: (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0) };
+      const k = I.keys; return { x: (k.KeyD ? 1 : 0) - (k.KeyA ? 1 : 0), y: (k.KeyW ? 1 : 0) - (k.KeyS ? 1 : 0) };
     },
     takePress(n) { const v = I.press[n]; I.press[n] = false; return !!v; },
     reset() { I.fire = false; I.boost = false; I.stickId = null; I.lookId = null; I.sx = I.sy = 0; I.lx = I.ly = 0; I.keys = {}; I.press = {}; I.btn = {}; document.querySelectorAll('.tbtn.on').forEach((b) => b.classList.remove('on')); knobHide(); },
     btn: {},
+    requestLock() { if (I.touchMode) return; try { const c = document.getElementById('c'); if (!document.pointerLockElement && c.requestPointerLock) { const r = c.requestPointerLock(); r && r.catch && r.catch(() => {}); } } catch (_) {} },
+    releaseLock() { try { if (document.pointerLockElement) document.exitPointerLock(); } catch (_) {} },
   };
   const layer = document.getElementById('touchLayer'), base = document.getElementById('stickBase'), knob = document.getElementById('stickKnob');
   const R = 58; let ox = 0, oy = 0;
@@ -61,7 +65,7 @@ export function createInput() {
   // desktop
   window.addEventListener('keydown', (e) => {
     if (!I.enabled) return; I.keys[e.code] = true; setTouchMode(false);
-    if (e.code === 'Space') { I.up = true; e.preventDefault(); } if (e.code === 'ControlLeft' || e.code === 'KeyC') I.down = true;
+    if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault(); if (e.code === 'Space') I.up = true; if (e.code === 'ControlLeft' || e.code === 'KeyC') I.down = true;
     if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') I.boost = true;
     if (e.code === 'KeyF') I.press.claw = true; if (e.code === 'KeyQ' || e.code === 'KeyE') I.press.special = true;
     if (e.code === 'Escape' || e.code === 'KeyP') I.press.pause = true;

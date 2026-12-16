@@ -125,7 +125,7 @@ export class Game {
   // ======================= PLAYER =======================
   updatePlayer(dt) {
     const p = this.player, inp = this.input, st = this.stats, m = this.mods;
-    const look = inp.consumeLook(); const sens = this.save.sens || 1;
+    const look = inp.consumeLook(dt); const sens = this.save.sens || 1;
     p.yaw -= look.x * sens; p.pitch = clamp(p.pitch - look.y * sens, -1.3, 1.3);
     const cy = Math.cos(p.pitch), f = tmp.set(-Math.sin(p.yaw) * cy, Math.sin(p.pitch), -Math.cos(p.yaw) * cy);
     const r = tmp2.set(Math.cos(p.yaw), 0, -Math.sin(p.yaw));
