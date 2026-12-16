@@ -201,7 +201,7 @@ export class UI {
 
   // ---------------- level up ----------------
   showLevelUp(game, choices) {
-    const el = $('levelup'); el.classList.remove('hidden'); this.app.input.releaseLock(); this.app.input.reset(); const p = game.player;
+    const el = $('levelup'); el.classList.remove('hidden'); this.app.input.releaseLock(); this.app.input.reset(); $('toast').classList.remove('on'); const p = game.player;
     el.innerHTML = `<h2>Mutate</h2><div class="sub">Level ${p.level}. Choose how the flesh changes.</div><div class="choices">${choices.map((m, i) => {
       const n = game.mutStacks[m.id] || 0;
       return `<div class="mcard r${m.rarity}" data-i="${i}"><h3><span class="kbd">${i + 1}</span>${m.name}</h3><p>${m.desc}</p><small>${m.rarity === 2 ? 'Rare · ' : m.rarity === 1 ? 'Uncommon · ' : ''}${n ? 'Rank ' + (n + 1) + '/' + m.max : 'New'}</small></div>`;
