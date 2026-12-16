@@ -1,0 +1,37 @@
+// Small SVG glyphs (24x24) for upgrades, abilities and bloodlines.
+const P = {
+  horn: '<path d="M4 21C6 11 11 5 21 2C15 7 12 12 10 21Z"/><path d="M8 13l3 1M7 16.5l3 .8" stroke="#000" stroke-opacity=".35" stroke-width="1.2" fill="none"/>',
+  heart: '<path d="M12 21C5 15.5 2 11.5 2 7.6A4.6 4.6 0 0 1 12 5a4.6 4.6 0 0 1 10 2.6C22 11.5 19 15.5 12 21Z"/>',
+  fork: '<path d="M12 22 10 12 4 3l7 6 1-7 1 7 7-6-6 9Z"/>',
+  shield: '<path d="M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5Z"/>',
+  wing: '<path d="M2 19C6 7 14 3 22 4c-3 2-4 4-4 4-2 0-3 2-3 2-2 0-3 2-3 2-2 0-3 2-3 2-3 0-5 2-7 5Z"/>',
+  vein: '<path d="M3 3l6 7-2 3 6 3-2 3 9 3M9 10l5-2M13 16l4-3" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>',
+  bulk: '<path d="M12 1.5 16 6h-3v5h5V8l4.5 4-4.5 4v-3h-5v5h3l-4 4.5L8 18h3v-5H6v3l-4.5-4L6 8v3h5V6H8Z"/>',
+  gem: '<path d="M6 3h12l4 6-10 12L2 9Z"/><path d="M2 9h20M9 3l3 18 3-18" stroke="#000" stroke-opacity=".3" stroke-width="1" fill="none"/>',
+  eye: '<path fill-rule="evenodd" d="M1 12c4-7 18-7 22 0-4 7-18 7-22 0Zm11-5c-1.2 2-1.2 8 0 10 1.2-2 1.2-8 0-10Z"/>',
+  drop: '<path d="M12 2s-7 9-7 13a7 7 0 0 0 14 0c0-4-7-13-7-13Z"/>',
+  claw: '<path d="M4 3c6 5 7 11 4 18 6-6 5-13-4-18Zm6-1c6 5 7 11 4 18 6-6 5-13-4-18Zm6 0c5 4 6 9 4 14 5-5 4-11-4-14Z"/>',
+  mace: '<circle cx="12" cy="12" r="5.5"/><path d="M12 1l1.6 5.6h-3.2Zm0 22-1.6-5.6h3.2ZM1 12l5.6-1.6v3.2Zm22 0-5.6 1.6v-3.2ZM4.2 4.2l4.5 3-1.5 1.5Zm15.6 15.6-4.5-3 1.5-1.5Zm0-15.6-3 4.5-1.5-1.5ZM4.2 19.8l3-4.5 1.5 1.5Z"/>',
+  roar: '<path d="M2 9h5l6-5v16l-6-5H2Z"/><path d="M16 8c2 2 2 6 0 8m2.5-10.5c3.5 3.5 3.5 9.5 0 13" fill="none" stroke-width="2" stroke-linecap="round"/>',
+  orbit: '<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8.5" fill="none" stroke-width="1.5"/><circle cx="20.5" cy="12" r="2.4"/><circle cx="7.8" cy="4.6" r="2.4"/><circle cx="7.8" cy="19.4" r="2.4"/>',
+  whelp: '<path d="M12 3l2 6 8-3-5 7h-3l-1 7-1 2-1-2-1-7H7L2 6l8 3Z"/>',
+  spine: '<path d="M2 21 6 6l3 15Zm7 0 3-19 3 19Zm6 0 3-15 4 15Z"/>',
+  meteor: '<circle cx="15" cy="15" r="6.5"/><path d="M2 2l10 8-2 2Zm0 6 8 5-1 2Zm6-6 5 8 2-1Z"/>',
+  crown: '<path d="M2 19 3 7l5 5 4-8 4 8 5-5 1 12Z"/>',
+  wake: '<path d="M12 2c1 5 6 7 6 13a6 6 0 0 1-12 0c0-4 3-5 3-9 2 2 2 3 3 4 0-3 0-5 0-8Z"/>',
+  aura: '<path fill-rule="evenodd" d="M12 2.5a9.5 9.5 0 1 0 0 19 9.5 9.5 0 0 0 0-19Zm0 5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9Z"/>',
+  hydra: '<path d="M12 22V13M12 13c0-4-1-7 0-9.5M12 15c-4-2-7-5-8-9m8 9c4-2 7-5 8-9" fill="none" stroke-width="2.6" stroke-linecap="round"/><circle cx="12" cy="3.2" r="2.2"/><circle cx="4" cy="5.2" r="2.2"/><circle cx="20" cy="5.2" r="2.2"/>',
+  fang: '<path d="M5 3h14c0 6-3 11-7 19C8 14 5 9 5 3Z"/>',
+  egg: '<path d="M12 2C7 2 4 10 4 15a8 7 0 0 0 16 0c0-5-3-13-8-13Z"/>',
+  snow: '<path d="M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7M9 3l3 3 3-3M9 21l3-3 3 3" fill="none" stroke-width="2" stroke-linecap="round"/>',
+  bolt: '<path d="M13 2 4 14h7l-2 8 11-13h-7Z"/>',
+  blight: '<path d="M12 3s-6 8-6 12a6 6 0 0 0 12 0c0-4-6-12-6-12Z"/><circle cx="19" cy="5" r="2"/><circle cx="5" cy="6" r="1.4"/>',
+  void: '<path fill-rule="evenodd" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 6a4 4 0 1 1 0 8 4 4 0 0 1 0-8Z"/><path d="M12 2c3 3 3 5 0 6M22 12c-3 3-5 3-6 0M12 22c-3-3-3-5 0-6M2 12c3-3 5-3 6 0" fill="none" stroke-width="1.4"/>',
+  up: '<path d="M4 15l8-8 8 8" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>',
+  down: '<path d="M4 9l8 8 8-8" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>',
+  pause: '<rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/>',
+  skull: '<path d="M12 2C6.5 2 3 6 3 10.5c0 3 1.5 5 3.5 6V20h3v-2h1v2h3v-2h1v2h3v-3.5c2-1 3.5-3 3.5-6C21 6 17.5 2 12 2Zm-4 8a2 2 0 1 1 0 4 2 2 0 0 1 0-4Zm8 0a2 2 0 1 1 0 4 2 2 0 0 1 0-4Z"/>',
+};
+const BL_ICON = { ember: 'wake', frost: 'snow', storm: 'bolt', blight: 'blight', void: 'void' };
+export const icon = (id, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="0">${P[id] || P.skull}</svg>`;
+export const blIcon = (id, cls) => icon(BL_ICON[id] || 'wake', cls);

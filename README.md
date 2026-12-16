@@ -1,51 +1,69 @@
-# HOLLOWBORN
+# SWARMED
 
-A horror-toned evolution roguelike for **phones** (and desktop browsers). You are the monster: a ruthless, flying
-conqueror of an ancient species called the Hollowborn. Build your body part by part in a creature editor, descend on
-lantern-lit villages, shatter their Heartlanterns, and survive the Radiant Warden. You will die. Each death is a molting:
-spend the essence you earned to evolve better.
+A dark, blood-moon dragon roguelike for **phones** and desktop browsers. You hatch as a tiny dragon in a kingdom of
+lantern-lit villages. Burn them, feed, and grow, visibly, from a hatchling into a city-ending Tyrant, while the kingdom
+throws stronger and stronger soldiers at you and sends a champion after every village you burn.
 
-Everything is original: the species, the world and the lore are invented for this game, and all 3D assets, audio and
-effects are generated procedurally at runtime (no external assets).
+Everything is original and generated at runtime: the dragon, villages, soldiers, bosses, textures, effects and audio are
+all procedural. There are no external assets. The whole game ships as one self-contained `index.html`.
 
 ## Play
 
-Open `index.html` in any modern browser (it is a single self-contained file, so it also works from GitHub Pages or any
-static host). On Android, Chrome in landscape works best. Tap the title screen to begin; use the browser's
-"Add to Home screen" for a full-screen experience.
+Open `index.html` in any modern browser. It works offline, from GitHub Pages, or from any static host. On Android,
+Chrome in landscape is best. "Add to Home screen" gives you full screen.
 
-### Touch controls
+### Touch
 | Control | Action |
 | --- | --- |
-| Left thumb (drag anywhere on the left) | Floating stick: fly. Pushing forward flies where the camera looks, including up and down |
-| Right thumb (drag on the right) | Look around |
-| FIRE | Primary attack (auto-fire assists aim by default; toggle in settings) |
-| CLAW | Arm strike (dash, cleave, drain or slam, depending on limbs) |
-| ROAR | Organ special (quills, dread pulse, brood or storm) |
-| BOOST | Fast flight, drains stamina |
+| Left thumb | Floating stick: fly toward where the camera looks |
+| Right thumb drag | Look and steer, including up and down |
+| Breath button | Your bloodline's breath. It also fires on its own at whatever you are facing (toggle in settings) |
+| Claw | Lunge, then rend everything around you in a huge sweep |
+| Roar | Your bloodline's great power |
+| Boost | Dash. Drains stamina, tears you free of harpoons |
+| Up arrow | Climb |
 
-### Desktop controls
-`WASD` fly toward where you look, `Space`/`Ctrl` rise/dive, mouse to look (click to capture), `LMB` fire, `F` claw,
-`Q` roar, `Shift` boost, `Esc` pause.
+### Keyboard, mouse, gamepad
+`WASD` fly, mouse look (click to capture), `Space`/`C` climb/dive, `LMB` breath, `RMB` or `F` claw, `Q`/`E` roar,
+`Shift` boost, `Esc` pause, `1`-`3` pick an upgrade. Gamepads work too: sticks fly and look, `RT` breath, `LT` boost,
+`X` claw, `Y` roar, `A`/`B` climb/dive.
 
-## The loop
+## The run
 
-1. **Womb-Throne (creature editor).** Choose a Skull (primary attack), Limbs (strike), Organ (special), Wings, Tail and
-   Hide, then sculpt Mass, Wingspan, Tail length and pigment. Parts change the 3D model, the stats and the abilities.
-2. **The Hunt.** Devour the Lanternfolk, fight watchmen, Sunlance Towers, Sunbound Zealots and Lightwisps, and level up
-   to pick one of three random mutations each time (Vampire-Survivors style, rerolls via the Foresight genome).
-3. **Conquer.** Destroy every Heartlantern. Then the **Radiant Warden** descends: a three-phase boss with volleys,
-   gap-ring bullet patterns, sweeping twin beams and summoned wisps.
-4. **Fall and evolve.** Essence earned each run unlocks new body parts and permanent Genome upgrades. Winning unlocks
-   higher **Dread** levels (tougher, more rewarding).
+1. **Hatch.** You start as a Hatchling. XP from kills and burning buildings levels you up; each level offers three
+   upgrades, and every upgrade changes how your dragon looks: longer horns, iron plates, a glowing furnace chest,
+   burning wing edges, a mace tail, orbiting fire, little whelps that fly beside you, a second head.
+2. **Evolve.** At levels 5, 10, 15 and 21 you evolve: Hatchling, Whelp, Drake, Wyrm, Tyrant. Each stage is bigger, with
+   a longer neck and tail, broader wings, heavier horns and a wider claw sweep and roar.
+3. **Burn the villages.** Each village's Heartlantern is shielded until you burn half its houses and topple its bell
+   chapel (which keeps ringing for reinforcements). Destroy the lantern and the whole village goes up: houses catch
+   fire, then blow apart one after another.
+4. **Slay the champions.** Every burned village summons a boss: **The Iron Abbot** (bell-headed giant: hammer slams,
+   shockwaves, toll rings, censer bombs), **The Lumen Seraph** (blade-winged angel: dives, lances, spirals) and the
+   final **Radiant Warden** (three phases of volleys, ring gaps, twin beams and a sky of strikes).
+5. **Get stronger, and so do they.** Threat rises from Peasant to Militia, Ironclad, Sunsworn and Radiant. Soldiers grow
+   from hooded farmhands with lanterns into armoured, gilded, haloed knights.
+
+Between runs, spend essence in **the Lair**: five bloodlines (Ember fireballs and inferno roar, Rime piercing ice and a
+freezing howl, Storm chain lightning and a thunder roar, Blight acid pools and a plague roar, Void beam and a black
+hole), pigments, permanent Genome upgrades, and **Dread** levels after a win.
+
+### Reading the battlefield
+- **Your attacks** are your bloodline's colour.
+- **Enemy attacks** are always an azure glow with a white core and a spinning red ring, so they never look like the
+  soldiers who fire them.
+- **A red ring with "!"** over a foe means it is charging an attack. Archers paint you with a red laser that locks just
+  before they shoot. **Red ground** is about to be hit.
+- **Pips** under a health bar show a foe's tier. A crown marks an elite (it drops a hoard chest).
 
 ## Develop
 
 ```bash
 npm install
-npm run build   # bundles src/ + three.js into the single-file index.html
+npm run build     # bundles src/ + three.js into index.html
 ```
 
-Sources are in `src/` (`creature.js` builds the procedural body, `world.js` the night world, `game.js` the run logic,
-`ui.js` the DOM interface, `gfx.js` the bloom/grading/grain post-processing). Graphics quality auto-adapts at runtime
-(Low / Medium / High, changeable in Settings).
+Sources live in `src/` (ES modules, Three.js r187): `dragon.js` (procedural growing dragon), `enemies.js`, `bosses.js`,
+`world.js` (terrain, villages, burning), `fx.js` (particles, shockwaves, telegraphs), `game.js` (run logic),
+`hud.js` (enemy indicators), `ui.js` and `template.html` (menus), `audio.js` (synthesised sound), `main.js` (boot and
+lair). `window.__app.debug` has helpers for testing (`level(n)`, `give(id)`, `boss(id)`, `conquer(i)`, `god()`).

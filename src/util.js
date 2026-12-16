@@ -1,8 +1,11 @@
-export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+// Small math + noise helpers shared by every module.
+export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const lerp = (a, b, t) => a + (b - a) * t;
 export const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
 export const rand = (a, b) => a + Math.random() * (b - a);
+export const randi = (a, b) => Math.floor(a + Math.random() * (b - a + 1));
 export const pick = (arr) => arr[(Math.random() * arr.length) | 0];
+export const smooth = (t) => t * t * (3 - 2 * t);
 export const TAU = Math.PI * 2;
 
 export function mulberry32(a) {
@@ -14,12 +17,12 @@ export function mulberry32(a) {
   };
 }
 
-// Small seeded value-noise with fbm
+// Seeded value noise with fbm, good enough for terrain and textures.
 export function makeNoise(seed = 1) {
   const r = mulberry32(seed);
   const P = new Uint8Array(512);
   const base = Array.from({ length: 256 }, (_, i) => i);
-  for (let i = 255; i > 0; i--) { const j = (r() * (i + 1)) | 0; [base[i], base[j]] = [base[j], base[i]]; }
+  for (let i = 255; i > 0; i--) { const j = (r() * (i + 1)) | 0; const t = base[i]; base[i] = base[j]; base[j] = t; }
   for (let i = 0; i < 512; i++) P[i] = base[i & 255];
   const val = new Float32Array(256).map(() => r());
   const f = (t) => t * t * t * (t * (t * 6 - 15) + 10);
@@ -41,6 +44,9 @@ export function makeNoise(seed = 1) {
 }
 
 export const isTouch = () =>
-  (typeof window !== 'undefined') &&
-  (('ontouchstart' in window) || navigator.maxTouchPoints > 0) &&
-  window.matchMedia && window.matchMedia('(pointer:coarse)').matches;
+  typeof window !== 'undefined' &&
+  ('ontouchstart' in window || navigator.maxTouchPoints > 0) &&
+  !!window.matchMedia && window.matchMedia('(pointer:coarse)').matches;
+
+export const fmtTime = (s) => { s = Math.max(0, Math.floor(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+export const hex = (c) => '#' + c.toString(16).padStart(6, '0');
