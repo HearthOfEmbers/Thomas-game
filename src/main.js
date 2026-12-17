@@ -114,7 +114,14 @@ function boot() {
   window.addEventListener('resize', resize); resize();
   document.addEventListener('visibilitychange', () => { if (document.hidden && app.game.state === 'run') app.pause(true); });
   document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && app.game.state === 'run' && !app.input.touchMode && app.lockedOnce && performance.now() - (app.unpauseT || 0) > 400) app.pause(true); if (document.pointerLockElement) app.lockedOnce = true; });
-  const b = document.getElementById('boot'); b.style.opacity = 0; setTimeout(() => b.remove(), 700);
+  // lift the loading veil once the title logo is baked (or after a moment, whatever happens)
+  const b = document.getElementById('boot'); let lifted = false;
+  const lift = () => {
+    if (lifted) return; lifted = true; b.style.opacity = 0; setTimeout(() => b.remove(), 700);
+    // replay the title's entrance now that it can be seen
+    const t = document.getElementById('title'); if (app.mode === 'title' && !t.classList.contains('hide')) { t.classList.add('hide'); void t.offsetWidth; t.classList.remove('hide'); }
+  };
+  setTimeout(() => app.ui.bakeTitle().then(lift, lift), 30); setTimeout(lift, 1800);
   let last = performance.now(), acc = 0, frames = 0, slow = 0;
   const loop = (t) => {
     requestAnimationFrame(loop);

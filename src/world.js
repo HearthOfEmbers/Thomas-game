@@ -8,6 +8,7 @@ import { VILLAGE_NAMES } from './data.js';
 import { COL } from './fx.js';
 
 export const WORLD = { size: 1400, half: 700, bound: 640 };
+const _up = new THREE.Vector3(0, 1, 0);
 const SEG = 200;
 
 const SKY_FRAG = `
@@ -321,6 +322,7 @@ export function createWorld(scene, fx, opts = {}) {
       h.state = 'falling'; h.fall = 0; h.fallDir = rand(0, TAU);
       const big = h.kind === 'chapel' ? 2.2 : h.kind === 'hay' ? 0.6 : 1;
       fx.explosion(h.x, h.y + h.h * 0.45, h.z, 7 * big, COL.fire);
+      if (fx.impact) fx.impact(h.x, h.y + h.h * 0.5, h.z, _up, COL.fire, 1.5 * big, { hot: COL.fireHot, cone: 1.1, speed: 44, life: 0.45 });
       fx.debris(h.x, h.y + h.h * 0.5, h.z, Math.round(14 * big), 1.3 * big, 22 * big, h.kind === 'hay' ? 0x8a6a2a : 0x2a1a12);
       h.g.traverse((o) => { if (o.isMesh && o.material !== h.s.winMat) o.material = charMat; });
       if (world.onCollapse) world.onCollapse(h);

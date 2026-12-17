@@ -22,7 +22,8 @@ class Boss {
   }
   get p() { return this.game.player; }
   mat(m) { this.mats.push(m); if (m.isMeshStandardMaterial && !m.userData.rim) { m.userData.rim = 1; addRim(m, 0xffc27a, 0.45, 2.6); } return m; }
-  flash() { this.hitFlash = 0.08; }
+  // hit flash through the rim shader's uHit uniform; beam and splash ticks flash softer and less often
+  flash(soft) { if (this.t - (this.flashAt ?? -9) < (soft ? 0.18 : 0.05)) return; this.flashAt = this.t; this.hitFlash = 0.06; this.flashSoft = !!soft; }
   onHit(dmg, at) { return 1; }
   phaseCheck() {
     const f = this.hp / this.maxHp, np = f < 0.34 ? 3 : f < 0.67 ? 2 : 1;
@@ -35,7 +36,8 @@ class Boss {
   }
   baseUpdate(dt) {
     this.t += dt; this.hitFlash = Math.max(0, this.hitFlash - dt);
-    for (const m of this.mats) if (m.emissive) m.emissiveIntensity = (m.userData.ei ?? 0.3) + (this.hitFlash > 0 ? 2.5 : 0);
+    const hk = this.hitFlash > 0 ? (this.flashSoft ? 0.3 : this.hitFlash > 0.03 ? 0.75 : 0.4) : 0;
+    for (const m of this.mats) { if (m.emissive) m.emissiveIntensity = m.userData.ei ?? 0.3; if (m.userData.hit) m.userData.hit.value = hk; }
     this.phaseCheck();
   }
   dispose() { this.game.scene.remove(this.g); this.g.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); this.warns.forEach((w) => this.game.fx.unwarn(w)); }
@@ -100,7 +102,7 @@ class Abbot extends Boss {
     if (A.name === 'slam') {
       this.armR.rotation.x = k < 0.85 ? lerp(0.2, -2.6, k / 0.85) : lerp(-2.6, 1.1, (k - 0.85) / 0.15);
       if (k >= 1) {
-        game.camShake(1.2); fx.explosion(A.tp.x, A.tp.y + 1, A.tp.z, 9, COL.enemy, { hot: COL.enemyCore }); fx.debris(A.tp.x, A.tp.y + 1, A.tp.z, 14, 1.4, 26, 0x3a3038);
+        game.addTrauma(0.35); fx.explosion(A.tp.x, A.tp.y + 1, A.tp.z, 9, COL.enemy, { hot: COL.enemyCore }); fx.debris(A.tp.x, A.tp.y + 1, A.tp.z, 14, 1.4, 26, 0x3a3038);
         game.areaHitPlayer(A.tp, 22, 24, 28 * this.dmgMul, 'slam');
         for (let i = 0; i < (this.phase > 1 ? 3 : 2); i++) game.groundWave(A.tp.x, A.tp.y, A.tp.z, { delay: i * 0.45, speed: 38, maxR: 95, height: 9, dmg: 16 * this.dmgMul });
         this.act = null; this.cd = 2.2;
@@ -279,7 +281,7 @@ class Warden extends Boss {
     } else if (A.name === 'nova') {
       if (!A.w) { A.w = game.airWarn(from, 48, 2.2); }
       this.coreGlow.scale.setScalar(60 + k * 60);
-      if (k >= 1) { game.camShake(1.5); fx.explosion(from.x, from.y, from.z, 22, COL.enemy, { hot: COL.white }); if (p.pos.distanceTo(from) < 48) game.hurtPlayer(42 * this.dmgMul, from, 'nova'); this.act = null; this.cd = 2.2; }
+      if (k >= 1) { game.addTrauma(0.5); fx.explosion(from.x, from.y, from.z, 22, COL.enemy, { hot: COL.white }); if (p.pos.distanceTo(from) < 48) game.hurtPlayer(42 * this.dmgMul, from, 'nova'); this.act = null; this.cd = 2.2; }
     } else if (A.name === 'rain') {
       A.n += dt; while (A.n > 0.16) { A.n -= 0.16; const x = p.pos.x + rand(-30, 30) + p.vel.x * 0.8, z = p.pos.z + rand(-30, 30) + p.vel.z * 0.8, y = game.world.heightAt(x, z); game.skyStrike(x, y, z, Math.max(p.pos.y + 50, y + 80), 7, 16 * this.dmgMul); }
       if (k >= 1) { this.act = null; this.cd = 1.6; }

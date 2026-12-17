@@ -2,6 +2,8 @@
 // Look and ornament live in template.html + uiart.js; this file fills them and keeps them in step with the game.
 import { STAGES, BLOODLINES, PALETTES, upgradeById, GENOME, genomeCost, TIERS, DREAD_NAMES, bloodlineById } from './data.js';
 import { icon, blIcon, CAT_IG, BL_IG } from './icons.js';
+import { bakeLogo } from './logo.js';
+import { createOrb } from './orbs.js';
 import { installArt } from './uiart.js';
 import { Hud } from './hud.js';
 import { fmtTime, hex, clamp } from './util.js';
@@ -32,6 +34,9 @@ export class UI {
     $('bUp').innerHTML = icon('up', 'ig-gold'); $('bDown').innerHTML = icon('down', 'ig-gold');
     $('sClaw').querySelector('.ico').innerHTML = icon('claw', 'ig-gold'); $('sRoar').querySelector('.ico').innerHTML = icon('roar', 'ig-gold'); $('sBoost').querySelector('.ico').innerHTML = icon('wing', 'ig-gold');
     $('sBoost').insertAdjacentHTML('beforeend', '<i class="stm"><i id="sStm"></i></i>');
+    // the orbs' liquid is drawn by a small shader where the device allows it (the CSS liquid stays otherwise)
+    this.orbs = { hp: createOrb($('orbHp').querySelector('.glass'), 'hp'), st: createOrb($('orbSt').querySelector('.glass'), 'st') }; this.orbHit = 0;
+    $('stT').innerHTML = icon('wing', 'ig-gold') + '<small>Stamina</small>';
     // title: embers drifting up past the sigil
     $('title').insertAdjacentHTML('afterbegin', '<div class="embers">' + Array.from({ length: 22 }, (_, i) => {
       const r = (k) => ((Math.sin((i + 1) * 12.9898 * k) * 43758.5453) % 1 + 1) % 1;
@@ -81,6 +86,21 @@ export class UI {
   }
 
   // ================= TITLE / LAIR =================
+  async bakeTitle() {
+    const h1 = document.querySelector('#title h1'); if (!h1 || h1.classList.contains('baked')) return;
+    // the logo is baked once into cast metal while the loading veil is still up (a few hundred ms on a phone);
+    // the word is held back meanwhile, and if anything goes wrong the gradient text shows instead
+    h1.classList.add('wait'); const give = setTimeout(() => h1.classList.remove('wait'), 3000);
+    try {
+      const F = parseFloat(getComputedStyle(h1).fontSize) || 120, dpr = Math.min(window.devicePixelRatio || 1, 2.6);
+      const L = await bakeLogo('SWARMED', clamp(Math.ceil(Math.max(F, 80) * dpr * 1.15), 140, 300));
+      L.canvas.setAttribute('aria-hidden', 'true'); h1.setAttribute('aria-label', 'SWARMED');
+      h1.style.setProperty('--lk', L.k.toFixed(4)); h1.style.setProperty('--lt', L.top.toFixed(4) + 'em'); h1.style.setProperty('--lb', L.bottom.toFixed(4) + 'em'); h1.dataset.ms = L.ms | 0;
+      if (L.maskUrl) h1.style.setProperty('--lm', `url(${L.maskUrl})`);
+      h1.textContent = ''; h1.appendChild(L.canvas); h1.classList.add('baked');
+    } catch (e) { /* keep the gradient text */ }
+    clearTimeout(give); h1.classList.remove('wait');
+  }
   showTitle() {
     this.show('title'); const st = this.app.save.stats;
     $('tMeta').innerHTML = st.runs ? `${st.runs} flight${st.runs === 1 ? '' : 's'} · best level ${st.bestLevel} · ${st.wins} victor${st.wins === 1 ? 'y' : 'ies'}` : '';
@@ -144,6 +164,7 @@ export class UI {
     $('sRoar').querySelector('kbd').textContent = 'Q'; $('sRoar').title = b.roar.name; $('sBreath').title = b.breath.name;
     $('bRoar').querySelector('b').textContent = b.roar.name.split(' ')[0];
     $('upRow').innerHTML = ''; this.hud.clear();
+    for (const o of Object.values(this.orbs)) if (o) { o.reset(1); o.measured = -1; } this.orbHit = 0;
   }
   endHud() { $('hud').classList.add('hide'); $('touchLayer').classList.add('hide'); this.hud.clear(); $('levelup').classList.add('hide'); $('pause').classList.add('hide'); $('bossIntro').className = ''; clearTimeout(this.biT); document.body.classList.remove('cine'); }
   set(key, val, fn) { if (this.cache[key] !== val) { this.cache[key] = val; fn(val); } }
@@ -152,12 +173,15 @@ export class UI {
     this.set('hp', Math.ceil(p.hp) + '/' + p.maxHp, () => {
       const f = clamp(p.hp / p.maxHp, 0, 1); $('hpLiq').style.setProperty('--f', f.toFixed(3));
       $('hpT').innerHTML = `${Math.max(0, Math.ceil(p.hp))}<small>/ ${p.maxHp}</small>`; hud.classList.toggle('low', f < 0.3);
-      if (this.lastHp !== null && p.hp < this.lastHp - p.maxHp * 0.04) { const o = $('orbHp'); o.classList.remove('hit'); void o.offsetWidth; o.classList.add('hit'); }
+      if (this.lastHp !== null && p.hp < this.lastHp) {
+        const d = (this.lastHp - p.hp) / p.maxHp; this.orbHit = Math.max(this.orbHit, clamp(d * 4, 0.08, 1));
+        if (d > 0.04) { const o = $('orbHp'); o.classList.remove('hit'); void o.offsetWidth; o.classList.add('hit'); }
+      }
       this.lastHp = p.hp;
     });
     this.set('st', Math.round(p.stamina) + (p.boostLock ? 'L' : ''), () => {
       const f = clamp(p.stamina / 100, 0, 1); $('stF').style.width = f * 100 + '%'; $('stF').classList.toggle('lock', p.boostLock);
-      $('stLiq').style.setProperty('--f', f.toFixed(3)); $('stT').textContent = p.boostLock ? '' : '';
+      $('stLiq').style.setProperty('--f', f.toFixed(3)); $('orbSt').classList.toggle('lock', p.boostLock);
       $('bStm').style.strokeDashoffset = (295.3 * (1 - f)).toFixed(1); $('bStm').style.stroke = p.boostLock ? '#6a5a4a' : '';
       $('sStm').style.width = f * 100 + '%';
     });
@@ -168,6 +192,10 @@ export class UI {
     if (this.hpHold > 0) this.hpHold -= dt; else this.hpG = Math.max(hf, this.hpG - dt * 0.4);
     if (hf > this.hpG) this.hpG = hf;
     this.set('hpG', Math.round(this.hpG * 500), () => $('hpGh').style.setProperty('--f', this.hpG.toFixed(3)));
+    const O = this.orbs;
+    if (O.hp) O.hp.frame(dt, { f: hf, ghost: this.hpG, bank: p.bank, hit: this.orbHit, low: hf < 0.3 && p.hp > 0 });
+    if (O.st) O.st.frame(dt, { f: clamp(p.stamina / 100, 0, 1), bank: p.bank, hit: 0, lock: p.boostLock, churn: p.boost ? 1 : 0 });
+    this.orbHit = 0;
     this.set('xp', Math.round((p.xp / p.xpNeed) * 300), (v) => { $('xpArc').style.strokeDashoffset = (XP_C * (1 - v / 300)).toFixed(1); });
     this.set('lv', p.level + '|' + p.stage, () => { $('stageName').innerHTML = `<span class="gilt">${st.name}</span><em>Lv ${p.level}</em>`; $('lvGem').textContent = p.level; this.stagePips(p.stage);
       if (this.lvSeen && p.level > this.lvSeen) { const o = $('orbHp'); o.classList.remove('lvup'); void o.offsetWidth; o.classList.add('lvup'); }
@@ -314,7 +342,7 @@ export class UI {
     if (on) this.syncSettings();
   }
   syncSettings() {
-    const s = this.app.save; $('sSens').value = s.sens; $('sQual').value = s.quality; $('sShake').value = s.shake; $('sAuto').checked = s.autofire; $('sInv').checked = s.invertY; $('sMute').checked = s.muted;
+    const s = this.app.save; $('sSens').value = s.sens; $('sQual').value = s.quality; $('sShake').value = s.shake; $('sCalm').checked = !!s.calmShake; $('sAuto').checked = s.autofire; $('sInv').checked = s.invertY; $('sMute').checked = s.muted;
     this.rangeText();
   }
   rangeText() {
@@ -322,9 +350,9 @@ export class UI {
     $('sSensV').textContent = (+$('sSens').value).toFixed(2) + '×'; $('sShakeV').textContent = Math.round($('sShake').value * 100) + '%';
   }
   bindSettings() {
-    const upd = () => { const s = this.app.save; s.sens = +$('sSens').value; s.quality = $('sQual').value; s.shake = +$('sShake').value; s.autofire = $('sAuto').checked; s.invertY = $('sInv').checked; s.muted = $('sMute').checked; this.rangeText(); this.app.applySettings(); };
-    ['sSens', 'sQual', 'sShake', 'sAuto', 'sInv', 'sMute'].forEach((id) => $(id).addEventListener('input', upd));
-    ['sAuto', 'sInv', 'sMute'].forEach((id) => $(id).addEventListener('change', () => Sound.play('click')));
+    const upd = () => { const s = this.app.save; s.sens = +$('sSens').value; s.quality = $('sQual').value; s.shake = +$('sShake').value; s.calmShake = $('sCalm').checked; s.autofire = $('sAuto').checked; s.invertY = $('sInv').checked; s.muted = $('sMute').checked; this.rangeText(); this.app.applySettings(); };
+    ['sSens', 'sQual', 'sShake', 'sCalm', 'sAuto', 'sInv', 'sMute'].forEach((id) => $(id).addEventListener('input', upd));
+    ['sCalm', 'sAuto', 'sInv', 'sMute'].forEach((id) => $(id).addEventListener('change', () => Sound.play('click')));
     $('sWipe').onclick = () => { if ($('sWipe').dataset.arm) { this.app.wipe(); $('sWipe').textContent = 'Progress erased'; delete $('sWipe').dataset.arm; Sound.play('deny'); } else { $('sWipe').dataset.arm = 1; $('sWipe').textContent = 'Tap again to erase all progress'; } };
   }
 

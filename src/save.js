@@ -9,7 +9,7 @@ export const DEFAULT_SAVE = () => ({
   genome: {},
   dread: 1, dreadUnlocked: 1,
   stats: { runs: 0, kills: 0, wins: 0, bossKills: 0, villages: 0, bestTime: 0, bestLevel: 0 },
-  muted: false, quality: 'auto', sens: 1, autofire: true, shake: 1, invertY: false, intro: false,
+  muted: false, quality: 'auto', sens: 1, autofire: true, shake: 1, calmShake: false, invertY: false, intro: false,
 });
 
 let mem = null;

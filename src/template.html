@@ -148,6 +148,11 @@ body.cine #hud,body.cine canvas#hudc{opacity:0}
 @keyframes lowLiq{to{filter:brightness(1.6) saturate(1.3)}}
 .orb.hit .glass{animation:orbHit .35s}
 @keyframes orbHit{30%{filter:brightness(2.2)}}
+/* the shader-drawn liquid replaces the CSS layers when it is available */
+.orb .glass canvas.gl{position:absolute;inset:0;width:100%;height:100%;display:block}
+.orb.gl .liq,.orb.gl .swirl,.orb.gl .shine{display:none}.orb.gl .glass{background:#050203}.orb.gl.hit .glass{animation:none}
+.orb.st .num{top:36%}.orb.st .num .ic{width:1.35em;height:1.35em;display:block;margin:0 auto}.orb.st .num small{margin-top:.05em;letter-spacing:.06em;font-family:var(--fC);font-weight:700}
+.orb.st.lock .num{opacity:.45}
 #orbHp{left:calc(var(--sl) + var(--vm)*1.6);bottom:calc(var(--sb) + var(--vm)*1.4)}
 #orbSt{right:calc(var(--sr) + var(--vm)*1.6);bottom:calc(var(--sb) + var(--vm)*1.4)}
 /* ---- kill streak: kills chained within a few seconds ---- */
@@ -339,6 +344,14 @@ body.touch #hud.boss #plate #upRow{display:none}
  background:linear-gradient(180deg,#fff3d2 0%,#f0cf8e 26%,#c6883e 46%,#8e1a12 64%,#c22a1a 80%,#4a0608 100%);-webkit-background-clip:text;background-clip:text;color:transparent;
  filter:drop-shadow(0 3px 0 #1a0604) drop-shadow(0 6px 10px #000) drop-shadow(0 0 30px #b3141b88);animation:logoIn 1.4s .1s var(--ease) both}
 @keyframes logoIn{from{opacity:0;letter-spacing:.22em;filter:blur(8px)}}
+/* the baked logo: cast metal drawn once into a canvas, revealed white-hot and cooling, with a slow light sweep over the gold */
+#title h1.wait{opacity:0;animation:none}
+#title h1.baked{background:none;color:inherit;padding:0;margin:calc(var(--vm)*.4 + var(--lt,-.1em)) 0 calc(var(--vm)*.2 + var(--lb,-.1em));filter:brightness(1) blur(0) drop-shadow(0 0 .3em #b3141b66);animation:logoForge 1.5s var(--ease) both}
+#title h1.baked canvas{display:block;width:calc(1em*var(--lk));height:auto}
+#title h1.baked::after{content:'';position:absolute;inset:0;pointer-events:none;background:linear-gradient(104deg,#0000 46.5%,#ffe9b822 48.6%,#fff8e6a8 50%,#ffe9b822 51.4%,#0000 53.5%) no-repeat;background-size:320% 100%;background-position:100% 0;
+ -webkit-mask:var(--lm) center/100% 100% no-repeat;mask:var(--lm) center/100% 100% no-repeat;mix-blend-mode:screen;mix-blend-mode:plus-lighter;animation:logoSweep 9s 2.2s ease-in-out infinite}
+@keyframes logoForge{0%{opacity:0;filter:brightness(2.6) blur(5px) drop-shadow(0 0 .05em #ff6a2a00)}35%{opacity:1}100%{filter:brightness(1) blur(0) drop-shadow(0 0 .3em #b3141b66)}}
+@keyframes logoSweep{0%{background-position:100% 0}30%,100%{background-position:0 0}}
 @keyframes fadeUp{from{opacity:0;transform:translateY(10px)}}
 #title .tagline{font-size:calc(var(--vm)*2);font-style:italic;max-width:min(90vw,calc(var(--vm)*74));line-height:1.45;color:var(--txt);text-shadow:0 1px 3px #000,0 0 14px #000;margin-bottom:calc(var(--vm)*3.6);animation:fadeUp 1.2s .45s var(--ease) both}
 #title .divider{animation:fadeUp 1.2s .35s var(--ease) both}
@@ -683,6 +696,7 @@ body.touch .key{display:none}
     <div class="setGroup"><h4>Sight and Sound</h4>
       <label class="set">Graphics <select id="sQual"><option value="auto">Auto</option><option value="low">Low</option><option value="med">Medium</option><option value="high">High</option></select></label>
       <label class="set">Screen shake <span><input type="range" id="sShake" min="0" max="1.5" step="0.1"><em id="sShakeV"></em></span></label>
+      <label class="set">Reduce shake and camera sway <input type="checkbox" id="sCalm"></label>
       <label class="set">Mute sound <input type="checkbox" id="sMute"></label>
     </div>
     <div class="rbtns"><button class="btn primary" id="sBack">Back</button></div>

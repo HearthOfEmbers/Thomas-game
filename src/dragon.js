@@ -12,12 +12,14 @@ const _a = new V3(), _b = new V3(), _c = new V3(), _m = new THREE.Matrix4(), _q 
 // Fresnel rim so dark bodies stay readable against a dark world.
 export function addRim(mat, color, strength = 1, power = 3) {
   mat.userData.rim = { value: new THREE.Color(color).multiplyScalar(strength) };
+  mat.userData.hit = { value: 0 }; // hit flash, 0..1
   mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uRim = mat.userData.rim;
+    sh.uniforms.uRim = mat.userData.rim; sh.uniforms.uHit = mat.userData.hit;
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 uRim;')
+      .replace('#include <common>', '#include <common>\nuniform vec3 uRim; uniform float uHit;')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        totalEmissiveRadiance += uRim * pow(1.0 - clamp(abs(dot(normal, normalize(vViewPosition))), 0.0, 1.0), ${power.toFixed(1)});`);
+        totalEmissiveRadiance += uRim * pow(1.0 - clamp(abs(dot(normal, normalize(vViewPosition))), 0.0, 1.0), ${power.toFixed(1)});
+        totalEmissiveRadiance = mix(totalEmissiveRadiance, vec3(3.0, 2.85, 2.7), uHit);`);
   };
   mat.customProgramCacheKey = () => 'rim' + power;
   return mat;
