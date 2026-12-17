@@ -7,11 +7,14 @@ import { glowTex, ringTex } from './tex.js';
 import { buildEnemy, setEnemyMat, EMAT, Shots, updateEnemyAI } from './enemies.js';
 import { createBoss } from './bosses.js';
 import { STAGES, stageForLevel, bloodlineById, UPGRADES, upgradeById, ENEMY, TIERS, BOSS_ORDER, GENOME } from './data.js';
-import { clamp, lerp, damp, rand, pick, TAU, smooth } from './util.js';
+import { clamp, lerp, damp, rand, pick, TAU, smooth, isTouch, makeNoise } from './util.js';
 import { Sound } from './audio.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const tmp = V(), tmp2 = V(), tmp3 = V(), tmp4 = V(), _dA = V(), _dB = V(), UPV = V(0, 1, 0);
+const _lead = V(), _lag = V(), _off = V(), _imp = V(), _cr = V(), _cu = V();
+const dampV = (a, b, k, dt) => a.lerp(b, 1 - Math.exp(-k * dt));
+const SHAKE_NOISE = makeNoise(97);
 const sprite = (map, color, opacity = 1, add = true) => new THREE.Sprite(new THREE.SpriteMaterial({ map, color, transparent: true, opacity, depthWrite: false, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending }));
 
 export class Game {
@@ -27,11 +30,11 @@ export class Game {
     this.scene = new THREE.Scene();
     this.dread = save.dread || 1;
     this.dmgMul = 1 + 0.22 * (this.dread - 1); this.hpMulD = 1 + 0.32 * (this.dread - 1); this.bossHpMul = 1 + 0.3 * (this.dread - 1);
-    this.fx = createFx(this.scene, { density: Q.particles, lights: Q.lights, heightAt: (x, z) => this.world.heightAt(x, z) });
+    this.fx = createFx(this.scene, { density: Q.particles, lights: Q.lights, mobile: isTouch(), heightAt: (x, z) => this.world.heightAt(x, z) });
     this.world = createWorld(this.scene, this.fx, { quality: Q, fog: this.gfx.quality === 'low' ? 0.0055 : 0.004 });
     this.world.shadowsOn(Q.shadow > 0, Q.shadow || 1024);
     this.world.onCollapse = (h) => this.onHouseDestroyed(h);
-    this.world.onThud = () => { this.camShake(0.8); Sound.play('boom', 1); };
+    this.world.onThud = () => { this.addTrauma(0.25); Sound.play('boom', 1); };
     this.shots = new Shots(this.scene);
     this.bl = bloodlineById(save.bloodline);
     this.G = {}; for (const g of GENOME) this.G[g.id] = save.genome[g.id] || 0;
@@ -47,14 +50,14 @@ export class Game {
       pos: V(px, this.world.heightAt(px, pz) + 28, pz), vel: V(), yaw: Math.atan2(-(start.x - px), -(start.z - pz)), pitch: -0.12,
       hp: 1, maxHp: 1, stamina: 100, boost: false, boostLock: false, fireCd: 0, clawCd: 0, roarCd: 0, lunge: null,
       level: 1, xp: 0, xpNeed: this.xpNeeded(1), stage: 0, growth: 0, facing: V(0, 0, -1), quat: new THREE.Quaternion(),
-      revives: (this.G.phoenix ? 1 : 0), rerolls: this.G.foresight, invuln: 0, lastHurt: 99, boostFx: 0, fireHold: 0, beamHeat: 0, tether: null, breathing: 0,
+      revives: (this.G.phoenix ? 1 : 0), rerolls: this.G.foresight, invuln: 0, lastHurt: 99, boostFx: 0, fireHold: 0, beamHeat: 0, tether: null, breathing: 0, bank: 0, bankV: 0, lastHd: null,
     };
     p.maxHp = this.calcMaxHp(); p.hp = p.maxHp;
-    this.camera.position.copy(p.pos).add(V(0, 6, 14)); this.camPos = this.camera.position.clone();
+    this.camera.position.copy(p.pos).add(V(0, 6, 14)); this.camPos = this.camera.position.clone(); this.camPP = null; this.camOff = null; this.camLead = V();
     this.timers = []; this.enemies = []; this.projs = []; this.orbs = []; this.zones = []; this.waves = []; this.airWarns = []; this.strikes = []; this.whelps = []; this.orbitBalls = []; this.chests = [];
     this.projPool = {}; this.orbPool = [];
     this.kills = 0; this.essence = 0; this.conquered = 0; this.bossKills = 0; this.runTime = 0; this.boss = null; this.bossQueue = null; this.pendingLevels = 0; this.pendingHoard = 0;
-    this.tier = 1; this.spawnT = 40; this.swarmT = 150; this.caravanT = 110; this.shake = 0; this.hitStop = 0; this.slowMo = 0; this.slowK = 1; this.cine = null; this.fovKick = 0;
+    this.tier = 1; this.spawnT = 40; this.swarmT = 150; this.caravanT = 110; this.trauma = 0; this.shakeT = 0; this.hitStop = 0; this.slowMo = 0; this.slowK = 1; this.cine = null; this.fovKick = 0;
     this.aim = { dir: V(0, 0, -1), point: V(), target: null };
     this.intensity = 0; this.endT = 0; this.wpnT = {}; this.won = false;
     // blob shadow
@@ -193,8 +196,11 @@ export class Game {
       p.lunge.t -= dt; p.vel.copy(p.lunge.dir).multiplyScalar(p.lunge.speed);
       if (p.lunge.t <= 0) { this.clawSweep(); p.lunge = null; p.vel.multiplyScalar(0.35); }
     } else {
-      want.multiplyScalar(spd); const k = want.lengthSq() > 1 ? 4.2 : 2.2;
-      p.vel.x = damp(p.vel.x, want.x, k, dt); p.vel.y = damp(p.vel.y, want.y, k, dt); p.vel.z = damp(p.vel.z, want.z, k, dt);
+      // weight: a hatchling darts and stops on a coin; a tyrant takes a moment to get going, then glides on
+      const wt = clamp(p.growth / 4, 0, 1), moving = want.lengthSq() > 0.0004;
+      want.multiplyScalar(spd);
+      const k = moving ? lerp(5.6, 2.6, wt) * (1 + p.boostFx * 0.7) : lerp(2.8, 0.8, wt);
+      p.vel.x = damp(p.vel.x, want.x, k, dt); p.vel.y = damp(p.vel.y, want.y, k * 1.2, dt); p.vel.z = damp(p.vel.z, want.z, k, dt);
     }
     p.pos.addScaledVector(p.vel, dt);
     const gH = this.world.heightAt(p.pos.x, p.pos.z), sc = this.scale();
@@ -236,8 +242,15 @@ export class Game {
     this._qi = (this._qi || new THREE.Quaternion()).copy(p.quat).invert(); tmp4.copy(this.aim.dir).applyQuaternion(this._qi);
     this.dragon.aimYaw = damp(this.dragon.aimYaw, Math.atan2(tmp4.x, tmp4.z) * 0.8, 8, dt); this.dragon.aimPitch = damp(this.dragon.aimPitch, Math.asin(clamp(tmp4.y, -1, 1)) * 0.8, 8, dt);
     const lat = clamp(p.vel.dot(r) / Math.max(base, 1), -1, 1);
+    // banking: roll into turns on an underdamped spring, so a grown dragon leans deeper, settles slower and
+    // swings back past level when it straightens out
+    const hd = Math.atan2(p.vel.x, p.vel.z); let dh = p.lastHd === null ? 0 : hd - p.lastHd; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); p.lastHd = hd;
+    const wb = clamp(p.growth / 4, 0, 1), turn = p.lunge || dt <= 0 ? 0 : clamp(dh / dt, -4, 4) * clamp(sp / Math.max(base, 1), 0, 1.4);
+    // (sign: a right turn or slide gives a negative bank, which the body turns into a right-wing-down roll)
+    const bankT = clamp(turn * 0.5 - lat * 0.6, -1.3, 1.3) * lerp(0.9, 1.45, wb), kb = lerp(15, 6.5, wb), zb = lerp(0.85, 0.5, wb);
+    p.bankV += (kb * kb * (bankT - p.bank) - 2 * zb * kb * p.bankV) * dt; p.bank = clamp(p.bank + p.bankV * dt, -1.6, 1.6);
     this.dragon.setGrowth(p.growth, this.levels);
-    this.dragon.update(dt, { flap: 0.75 + Math.min(1, sp / base) * 0.5, boost: p.boostFx, bank: lat * 0.7, breathing: p.breathing > 0 });
+    this.dragon.update(dt, { flap: 0.75 + Math.min(1, sp / base) * 0.5, boost: p.boostFx, bank: p.bank, breathing: p.breathing > 0 });
     this.pLight.position.copy(p.pos).addScaledVector(p.facing, -2).add(tmp3.set(0, 3 + sc * 2, 0)); this.pLight.intensity = 50 + sc * 30 + Math.sin(this.time * 3) * 8 + p.boostFx * 60; this.pLight.distance = 40 + sc * 20;
     this.blob.position.set(p.pos.x, gH + 0.25, p.pos.z); const hh = p.pos.y - gH; this.blob.scale.setScalar(clamp(3 + sc * 3 - hh * 0.05, 1.5, 8)); this.blob.material.opacity = clamp(0.5 - hh * 0.006, 0.06, 0.5);
     // trails and stage auras
@@ -354,6 +367,9 @@ export class Game {
   }
   projImpact(P, target, ground) {
     const pos = P.pos;
+    const pw = { fireball: 1, whelp: 0.55, glob: 0.8, shard: 0.7, spine: 0.5, meteor: 2.4 }[P.kind] ?? 0.7;
+    if (ground) _imp.copy(UPV); else _imp.copy(P.vel).normalize().multiplyScalar(-1).add(tmp4.set(0, 0.3, 0));
+    this.fx.impact(pos.x, pos.y, pos.z, _imp, this.bl.color, pw, { hot: this.bl.hot, cone: ground ? 0.9 : 0.75 });
     if (P.kind === 'fireball' || P.kind === 'whelp') {
       const R = P.splash || 3; this.fx.explosion(pos.x, pos.y, pos.z, R * 0.6, this.bl.color, { hot: this.bl.hot, noSmoke: P.kind === 'whelp', noRing: P.kind === 'whelp' });
       if (P.splash) { this.splash(pos, R, P.dmg * 0.7, { burn: P.burn, skip: target }); if (ground && P.burn) this.addZone(pos, R * 0.7, 3, P.burn * this.dmgOut(), 'fire'); }
@@ -361,7 +377,7 @@ export class Game {
     } else if (P.kind === 'glob') { this.fx.burst(pos.x, pos.y, pos.z, this.bl.color, 14, 10, 1.8, 0.5, -10); this.addZone(V(pos.x, this.world.heightAt(pos.x, pos.z), pos.z), P.poolR, P.poolT, P.pool, 'acid'); this.splash(pos, P.poolR * 0.6, P.dmg * 0.5, { poison: P.pool * 0.5, skip: target }); }
     else if (P.kind === 'shard') this.fx.sparkBurst(pos.x, pos.y, pos.z, this.bl.hot, 6, 14, 1, 0.35);
     else if (P.kind === 'spine') this.fx.sparkBurst(pos.x, pos.y, pos.z, this.bl.color, 4, 10, 0.8, 0.3);
-    else if (P.kind === 'meteor') { this.camShake(0.5); this.fx.explosion(pos.x, pos.y, pos.z, 8, this.bl.color, { hot: this.bl.hot }); this.splash(pos, 10, P.dmg, { burn: 6, houses: true, knock: 18 }); Sound.play('boom', 0.6); }
+    else if (P.kind === 'meteor') { this.addTrauma(0.15); this.fx.explosion(pos.x, pos.y, pos.z, 8, this.bl.color, { hot: this.bl.hot }); this.splash(pos, 10, P.dmg, { burn: 6, houses: true, knock: 18 }); Sound.play('boom', 0.6); }
     this.killProj(P);
   }
   // radial damage
@@ -382,7 +398,7 @@ export class Game {
   }
   hitHouse(h, dmg, fire) { const r = this.world.damageHouse(h, dmg, fire); if (r === 'hit' && Math.random() < 0.3) this.fx.sparkBurst(h.x, h.y + h.h * 0.5, h.z, COL.ember, 3, 8, 1, 0.5); }
   onHouseDestroyed(h) {
-    this.camShake(h.kind === 'chapel' ? 1 : 0.35); Sound.play('boom', h.kind === 'hay' ? 0.3 : 0.7);
+    this.addTrauma(h.kind === 'chapel' ? 0.3 : 0.1); Sound.play('boom', h.kind === 'hay' ? 0.3 : 0.7);
     const n = h.kind === 'chapel' ? 10 : h.kind === 'hay' ? 1 : 3; for (let i = 0; i < n; i++) this.dropOrb(V(h.x + rand(-3, 3), h.y + 3, h.z + rand(-3, 3)), 3.5, 'xp');
     this.essence += h.kind === 'chapel' ? 6 : 1;
     if (Math.random() < 0.25) this.dropOrb(V(h.x, h.y + 3, h.z), 0, 'meat');
@@ -411,19 +427,19 @@ export class Game {
     let hits = 0;
     for (const e of this.enemies) {
       if (!e.alive || e.dying) continue; const d = e.pos.distanceTo(p.pos), d2 = Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z);
-      if (d < R + e.r || (!e.flying && d2 < R + e.r && low)) { hits++; tmp.subVectors(e.pos, p.pos).setY(0).normalize(); this.damageEnemy(e, dmg, { pos: e.pos, dir: tmp, knock: 26, noBlock: true, stun: 0.5, claw: true }); }
+      if (d < R + e.r || (!e.flying && d2 < R + e.r && low)) { hits++; tmp.subVectors(e.pos, p.pos).setY(0).normalize(); if (hits <= 16) { _imp.copy(tmp).setY(0.45); this.fx.impact(e.pos.x, e.pos.y + (e.flying ? 0 : 1.2 * e.size), e.pos.z, _imp, this.bl.color, 1.1, { hot: this.bl.hot }); } this.damageEnemy(e, dmg, { pos: e.pos, dir: tmp, knock: 26, noBlock: true, stun: 0.5, claw: true }); }
     }
-    if (this.boss && this.boss.alive && this.boss.hitTest(p.pos, R)) { this.damageBoss(dmg * 1.2, this.boss.aimPoint); hits++; }
+    if (this.boss && this.boss.alive && this.boss.hitTest(p.pos, R)) { const a = this.boss.aimPoint; _imp.subVectors(a, p.pos).normalize(); this.fx.impact(a.x, a.y, a.z, _imp, this.bl.color, 1.8, { hot: this.bl.hot }); this.damageBoss(dmg * 1.2, a); hits++; }
     for (const s of this.world.settlements) { if (Math.hypot(p.pos.x - s.x, p.pos.z - s.z) > s.r + R + 10) continue; for (const h of s.houses) if (h.r && Math.hypot(p.pos.x - h.x, p.pos.z - h.z) < R + h.r && p.pos.y < h.y + h.h + R * 0.6) { this.hitHouse(h, dmg * 0.9, false); hits++; } }
     // Mace Tail: a second, wider shockwave
     if (m.tailWave > 0) {
       const R2 = R * (1.35 + m.tailWave * 0.12); this.after(0.16, () => {
         if (this.state !== 'run') return; this.fx.shockwave(p.pos.x, p.pos.y, p.pos.z, R2, this.bl.hot, 0.5); if (low) this.fx.shockwave(p.pos.x, gY, p.pos.z, R2, this.bl.hot, 0.55);
         for (const e of this.enemies) if (e.alive && !e.dying && e.pos.distanceTo(p.pos) < R2 + e.r) this.damageEnemy(e, dmg * 0.45 * m.tailWave, { pos: e.pos, knock: 14, noBlock: true });
-        this.camShake(0.4); Sound.play('boom', 0.4);
+        this.addTrauma(0.08); Sound.play('boom', 0.4);
       });
     }
-    this.camShake(0.55 + hits * 0.02); if (hits) this.hitStop = 0.06; this.fovKick = 6;
+    this.addTrauma(0.1 + Math.min(hits, 8) * 0.01); if (hits) this.hitStop = 0.06; this.fovKick = 6;
     Sound.play('claw', 1);
   }
 
@@ -434,7 +450,7 @@ export class Game {
     p.roarCd = rr.cd * m.roarCd * (1 - 0.08 * this.G.roarcraft);
     const R = rr.radius * (0.85 + p.stage * 0.18) * m.roarRad, dmg = rr.dmg * st.roar * this.dmgOut() * m.roarDmg;
     this.dragon.roar(); Sound.play('roar', 0.6 + p.stage * 0.1);
-    this.camShake(1.0 + p.stage * 0.15); this.fovKick = 12; this.hitStop = 0.08;
+    this.addTrauma(0.3); this.fovKick = 12; this.hitStop = 0.08;
     this.gfx.u.uFlashCol.value.set(this.bl.color); this.flashK = 0.32;
     const c = p.pos.clone(), gY = this.world.heightAt(c.x, c.z);
     this.fx.shockwave(c.x, c.y, c.z, R, this.bl.color, 0.6); this.fx.shockwave(c.x, c.y, c.z, R * 0.7, this.bl.hot, 0.45);
@@ -560,14 +576,16 @@ export class Game {
     if (o.chill) { e.slowT = 2; e.slow = Math.min(0.6, o.chill); }
     if (o.stun) e.stun = Math.max(e.stun, o.stun);
     if (!e.def.structure && o.knock) { if (o.dir) _dA.copy(o.dir); else _dA.subVectors(e.pos, o.pos || this.player.pos); _dA.setY(0); if (_dA.lengthSq() > 0) _dA.normalize(); e.vel.addScaledVector(_dA, o.knock / Math.max(1, e.size * (e.type === 'shield' ? 2 : 1))); if (e.flying) e.vel.y += o.knock * 0.2; }
-    if (!o.quiet) { e.flashT = 0.07; setEnemyMat(e, EMAT.flash); this.ui.hud.num(o.pos || e.pos, Math.round(dmg), crit); }
+    // hit flash on every damage tick: a 60 ms white pop. Ticks of fire, poison and beams flash softer and at most a few times a second
+    if (!o.quiet || this.time - (e.flashAt ?? -9) > (o.beam ? 0.16 : 0.4)) { e.flashAt = this.time; e.flashT = 0.06; e.flashLv = o.quiet ? 1 : 0; setEnemyMat(e, EMAT.hit[e.flashLv]); }
+    if (!o.quiet) this.ui.hud.num(o.pos || e.pos, Math.round(dmg), crit);
     if (e.hp <= 0) this.killEnemy(e, o);
     else if (!o.quiet) { this.ui.hitMarker(false); if (Math.random() < 0.5) Sound.play('hit', 0.25); }
   }
   damageBoss(dmg, at, quiet) {
     const b = this.boss; if (!b || !b.alive || this.cine) return;
     let crit = Math.random() < this.mods.crit; if (crit) dmg *= 2; dmg *= b.onHit(dmg, at);
-    b.hp -= dmg; b.flash(); if (this.mods.leech) this.player.hp = Math.min(this.player.maxHp, this.player.hp + dmg * this.mods.leech * 0.5);
+    b.hp -= dmg; b.flash(quiet); if (this.mods.leech) this.player.hp = Math.min(this.player.maxHp, this.player.hp + dmg * this.mods.leech * 0.5);
     if (!quiet) { this.ui.hud.num(at || b.aimPoint, Math.round(dmg), crit); this.ui.hitMarker(false); }
     if (b.hp <= 0) this.killBoss();
   }
@@ -581,8 +599,12 @@ export class Game {
     // death visuals
     if (e.type === 'villager' || e.def.prey) { this.fx.burst(p.x, p.y, p.z, COL.blood, 10, 9, 1.4, 0.6, -20); }
     else if (e.frozen > 0) { this.fx.sparkBurst(p.x, p.y, p.z, COL.white, 18, 18, 1.6, 0.6); this.fx.burst(p.x, p.y, p.z, 0x9fe8ff, 10, 10, 1.6, 0.5); }
-    else if (e.def.structure) { this.fx.explosion(p.x, e.type === 'tower' ? e.pos.y + 14 : p.y, p.z, e.type === 'heart' ? 14 : 8, COL.fire); this.fx.debris(p.x, p.y + 4, p.z, 14, 1.4, 22, 0x3a3842); this.camShake(0.6); Sound.play('boom', 0.8); }
+    else if (e.def.structure) { this.fx.explosion(p.x, e.type === 'tower' ? e.pos.y + 14 : p.y, p.z, e.type === 'heart' ? 14 : 8, COL.fire); this.fx.debris(p.x, p.y + 4, p.z, 14, 1.4, 22, 0x3a3842); this.addTrauma(0.2); Sound.play('boom', 0.8); }
     else { this.fx.burst(p.x, p.y, p.z, TIERS[e.tier - 1].glow, 10, 10, 1.6, 0.5); if (e.burnT > 0) this.fx.explosion(p.x, p.y, p.z, 2.5, COL.fire, { noRing: true }); }
+    if (e.type === 'villager' || e.def.prey) this.fx.impact(p.x, p.y, p.z, null, COL.blood, 0.7, { hot: 0xff5a40, grav: -55, speed: 22, width: 0.2 });
+    else if (e.frozen > 0) this.fx.impact(p.x, p.y, p.z, null, 0x9fe8ff, 1.2, { hot: COL.white, grav: -40 });
+    else if (e.def.structure) this.fx.impact(p.x, e.type === 'tower' ? e.pos.y + 14 : p.y, p.z, UPV, COL.fire, e.type === 'heart' ? 3 : 2, { hot: COL.fireHot, cone: 1.1, speed: 44 });
+    else this.fx.impact(p.x, p.y, p.z, null, TIERS[e.tier - 1].glow, 0.9 + Math.min(1, e.size * 0.25) + (e.elite ? 0.6 : 0), { hot: COL.white });
     if (e.type === 'wisp') this.fx.burst(p.x, p.y, p.z, COL.gold, 14, 12, 1.8, 0.5);
     if (e.plague) { this.fx.burst(p.x, p.y, p.z, this.bl.color, 16, 12, 1.8, 0.5); this.splash(p, 8, (this.bl.roar.dps || 20) * this.dmgOut(), { poison: 14 * this.dmgOut(), skip: e, houses: false }); }
     if (e.type === 'heart') this.conquer(e.settlement);
@@ -597,6 +619,7 @@ export class Game {
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const e = this.enemies[i];
       if (e.dying) {
+        if (e.flashT > 0) { e.flashT -= dt; if (e.flashT <= 0) setEnemyMat(e, EMAT.body); }
         e.dying -= dt; e.vel.y -= 20 * dt; e.pos.addScaledVector(e.vel, dt); e.g.position.copy(e.pos); e.g.rotation.x += (e.spin || 3) * dt; e.g.scale.setScalar(e.size * Math.max(0.01, e.dying / 0.9));
         if (e.dying <= 0) { e.alive = false; this.scene.remove(e.g); this.enemies.splice(i, 1); if (p.tether && p.tether.e === e) p.tether = null; }
         continue;
@@ -611,7 +634,7 @@ export class Game {
       // status
       if (e.stun > 0) e.stun -= dt; if (e.fear > 0) e.fear -= dt; if (e.slowT > 0) e.slowT -= dt;
       if (e.frozen > 0) { e.frozen -= dt; if (e.frozen <= 0) setEnemyMat(e, EMAT.body); }
-      if (e.flashT > 0) { e.flashT -= dt; if (e.flashT <= 0) setEnemyMat(e, e.frozen > 0 ? EMAT.frozen : EMAT.body); }
+      if (e.flashT > 0) { e.flashT -= dt; if (e.flashT <= 0) setEnemyMat(e, e.frozen > 0 ? EMAT.frozen : EMAT.body); else if (e.flashT < 0.03 && e.flashLv === 0) { e.flashLv = 1; setEnemyMat(e, EMAT.hit[1]); } }
       if (e.burnT > 0) { e.burnT -= dt; this.damageEnemy(e, e.burnDps * dt, { quiet: true }); if (Math.random() < 0.35 && dist < 200) this.fx.fire(e.pos.x, e.pos.y + (e.flying ? 0 : 1.2 * e.size), e.pos.z, 0.5 * e.size); if (e.burnT <= 0) e.burnDps = 0; }
       if (e.poisT > 0) { e.poisT -= dt; this.damageEnemy(e, e.poisDps * dt, { quiet: true }); if (Math.random() < 0.2 && dist < 200) this.fx.glow(e.pos.x, e.pos.y + 1.5, e.pos.z, 0, 2, 0, 0.6, 1, 0.3, 0x8dff3a, 0.8); }
       if (!e.alive || e.dying) continue;
@@ -699,6 +722,7 @@ export class Game {
       // hit the dragon
       if (s.pos.distanceTo(p.pos) < s.r + pr) {
         if (s.detonate) { this.shellBurst(s); continue; }
+        this.fx.impact(s.pos.x, s.pos.y, s.pos.z, null, COL.enemy, 0.9, { hot: COL.enemyCore });
         this.hurtPlayer(s.dmg, s.pos, s.kind);
         if (s.tether && !this.player.tether) { this.player.tether = { e: s.tether, t: 2.6 }; this.ui.toast('Harpooned! Boost to tear free', 1600); }
         this.fx.sparkBurst(s.pos.x, s.pos.y, s.pos.z, COL.enemyCore, 8, 14, 1.2, 0.35); this.shots.kill(s); this.shots.list.splice(i, 1); continue;
@@ -769,7 +793,7 @@ export class Game {
         const k = 1 - z.t / z.life; z.mesh.scale.setScalar(z.r * (0.2 + k * 0.4)); z.mesh.rotation.z += dt * 6;
         for (const e of this.enemies) { if (!e.alive || e.dying || e.def.structure) continue; tmp.subVectors(z.pos, e.pos); const d = tmp.length(); if (d < z.r * 1.4) e.vel.addScaledVector(tmp.normalize(), 70 * dt); }
         if (Math.random() < 0.9) { const a = rand(0, TAU), r = z.r * rand(0.6, 1.2); this.fx.glow(z.pos.x + Math.cos(a) * r, z.pos.y + rand(-4, 4), z.pos.z + Math.sin(a) * r, -Math.cos(a) * r * 1.5, 0, -Math.sin(a) * r * 1.5, 0.6, 2.2, 0.3, this.bl.color, 1); }
-        if (z.t <= 0) { this.fx.explosion(z.pos.x, z.pos.y, z.pos.z, z.r * 0.5, this.bl.color, { hot: COL.white, noSmoke: true }); this.splash(z.pos, z.r * 0.8, z.dps, { knock: -10 }); this.camShake(0.9); Sound.play('boom', 0.9); }
+        if (z.t <= 0) { this.fx.explosion(z.pos.x, z.pos.y, z.pos.z, z.r * 0.5, this.bl.color, { hot: COL.white, noSmoke: true }); this.splash(z.pos, z.r * 0.8, z.dps, { knock: -10 }); this.addTrauma(0.25); Sound.play('boom', 0.9); }
       } else {
         if (Math.random() < 0.6 * this.fx.density) { const a = rand(0, TAU), r = rand(0, z.r); if (z.kind === 'fire') this.fx.fire(z.pos.x + Math.cos(a) * r, z.pos.y + 0.2, z.pos.z + Math.sin(a) * r, 0.6); else this.fx.glow(z.pos.x + Math.cos(a) * r, z.pos.y + 0.3, z.pos.z + Math.sin(a) * r, 0, rand(0.5, 2), 0, 0.9, 2, 0.5, this.bl.id === 'blight' ? this.bl.color : 0x8dff3a, 0.6); }
         if (z.tick <= 0) { z.tick = 0.3; for (const e of this.enemies) if (e.alive && !e.dying && (z.air ? e.pos.distanceTo(z.pos) < z.r + e.r : Math.hypot(e.pos.x - z.pos.x, e.pos.z - z.pos.z) < z.r + e.r && e.pos.y - z.pos.y < 6)) this.damageEnemy(e, z.dps * 0.3, { quiet: true, poison: z.kind === 'acid' ? z.dps * 0.3 : 0 }); if (z.kind === 'fire') for (const s of this.world.settlements) for (const h of s.houses) if (h.r && Math.hypot(h.x - z.pos.x, h.z - z.pos.z) < z.r + h.r) this.hitHouse(h, z.dps * 0.3, true); }
@@ -791,7 +815,7 @@ export class Game {
     p.hp -= dmg; p.lastHurt = 0; if (!cont) p.invuln = 0.22; (this.dmgTaken ||= {})[kind] = (this.dmgTaken[kind] || 0) + dmg;
     tmp.subVectors(from, p.pos); const ang = Math.atan2(tmp.x, tmp.z) - Math.atan2(this.camF.x, this.camF.z);
     this.ui.hurt(clamp(dmg / p.maxHp * 5, 0.25, 1), ang); this.hurtK = Math.min(1, (this.hurtK || 0) + dmg / p.maxHp * 4);
-    if (!cont) { this.camShake(0.3 + dmg / p.maxHp * 2); Sound.play('hurt', 0.6); }
+    if (!cont) { this.addTrauma(Math.min(0.45, 0.12 + dmg / p.maxHp * 1.2)); Sound.play('hurt', 0.6); }
   }
   healPlayer(n) { const p = this.player; p.hp = Math.min(p.maxHp, p.hp + n); }
 
@@ -838,7 +862,7 @@ export class Game {
   }
   evolve(ns) {
     const p = this.player; p.stage = ns; p.maxHp = this.calcMaxHp(); p.hp = p.maxHp;
-    this.dragon.evolveFlash(); this.slowMo = 1.4; this.fovKick = 14; this.camShake(1.2);
+    this.dragon.evolveFlash(); this.slowMo = 1.4; this.fovKick = 14; this.addTrauma(0.45);
     const sc = STAGES[ns].scale * 1.3;
     this.fx.shockwave(p.pos.x, p.pos.y, p.pos.z, 40 * sc, this.bl.color, 0.9); this.fx.shockwave(p.pos.x, p.pos.y, p.pos.z, 25 * sc, COL.white, 0.6);
     this.fx.burst(p.pos.x, p.pos.y, p.pos.z, this.bl.hot, 60, 30, 3, 1.2); this.fx.flash(p.pos.x, p.pos.y, p.pos.z, this.bl.color, 600, 120, 1.0);
@@ -933,9 +957,9 @@ export class Game {
   // ======================= VILLAGES & BOSSES =======================
   conquer(s) {
     if (!s || s.conquered) return;
-    this.conquered++; this.world.burnVillage(s); this.camShake(1.6); this.hitStop = 0.12; this.slowMo = 1.0;
+    this.conquered++; this.world.burnVillage(s); this.addTrauma(0.5); this.hitStop = 0.12; this.slowMo = 1.0;
     this.gfx.u.uFlashCol.value.set(0xffb060); this.flashK = 0.7;
-    const c = s.heartPos; this.fx.explosion(c.x, c.y, c.z, 18, COL.fire); this.fx.shockwave(s.x, s.y, s.z, 120, COL.fire, 1.1); this.fx.shockwave(c.x, c.y, c.z, 80, COL.fireHot, 0.8);
+    const c = s.heartPos; this.fx.explosion(c.x, c.y, c.z, 18, COL.fire); this.fx.impact(c.x, c.y + 2, c.z, UPV, COL.fire, 3.2, { hot: COL.fireHot, cone: 1.2, speed: 60, life: 0.5 }); this.fx.shockwave(s.x, s.y, s.z, 120, COL.fire, 1.1); this.fx.shockwave(c.x, c.y, c.z, 80, COL.fireHot, 0.8);
     this.fx.debris(c.x, c.y, c.z, 30, 2, 40, 0x3a2a1a);
     Sound.play('conquer', 1);
     for (const e of this.enemies) if (e.settlement === s && e.alive && !e.dying) { e.fear = 6; e.burnT = 6; e.burnDps = e.maxHp / 4; }
@@ -952,8 +976,8 @@ export class Game {
     this.boss = createBoss(this, id, pos);
     this.cine = { t: 0, dur: 2.6, target: this.boss };
     this.ui.bossIntro(this.boss); this.ui.bossBar(this.boss, true);
-    Sound.boss(true); Sound.play('bossIntro', 1);
-    if (id === 'abbot') { this.fx.explosion(pos.x, pos.y + 4, pos.z, 16, COL.fire); this.fx.debris(pos.x, pos.y + 4, pos.z, 30, 2, 30, 0x3a3842); this.camShake(1.5); }
+    Sound.boss(true); Sound.play('bossIntro', 1); this.addTrauma(0.7);
+    if (id === 'abbot') { this.fx.explosion(pos.x, pos.y + 4, pos.z, 16, COL.fire); this.fx.debris(pos.x, pos.y + 4, pos.z, 30, 2, 30, 0x3a3842); }
     if (id === 'seraph') { this.world.setTint(0xffd27a, 0.3); this.fx.burst(pos.x, pos.y, pos.z, COL.gold, 60, 30, 3, 1); }
     if (id === 'warden') { this.world.setTint(0xfff0c0, 0.4); this.fx.shockwave(pos.x, pos.y, pos.z, 90, COL.gold, 1.4); }
   }
@@ -962,10 +986,10 @@ export class Game {
     if (!this.cine) b.update(dt); else { b.update(dt * 0.25); }
     this.ui.bossBar(b);
   }
-  onBossPhase(b, n) { this.camShake(1); this.fx.shockwave(b.pos.x, b.pos.y, b.pos.z, 60, COL.gold, 0.8); Sound.play('bossIntro', 0.7); this.ui.bossBar(b, true); }
+  onBossPhase(b, n) { this.addTrauma(0.6); this.fx.shockwave(b.pos.x, b.pos.y, b.pos.z, 60, COL.gold, 0.8); Sound.play('bossIntro', 0.7); this.ui.bossBar(b, true); }
   killBoss() {
     const b = this.boss; b.alive = false; this.bossKills++;
-    this.slowMo = 2.2; this.camShake(2); this.gfx.u.uFlashCol.value.set(0xffffff); this.flashK = 0.9;
+    this.slowMo = 2.2; this.addTrauma(0.7); this.gfx.u.uFlashCol.value.set(0xffffff); this.flashK = 0.9;
     const c = b.aimPoint.clone();
     for (let i = 0; i < 6; i++) this.after(i * 0.16, () => { if (!this.scene) return; this.fx.explosion(c.x + rand(-10, 10), c.y + rand(-8, 8), c.z + rand(-10, 10), 14, i % 2 ? COL.enemy : COL.fire, { hot: COL.white }); Sound.play('boom', 1); });
     this.fx.debris(c.x, c.y, c.z, 40, 2.4, 40, 0xd9be78);
@@ -983,7 +1007,7 @@ export class Game {
   onPlayerDeath() {
     const p = this.player;
     if (p.revives > 0) {
-      p.revives--; p.hp = this.levels.phoenix ? p.maxHp : p.maxHp * 0.5; p.invuln = 2.5; this.slowMo = 1.2; this.camShake(1.4);
+      p.revives--; p.hp = this.levels.phoenix ? p.maxHp : p.maxHp * 0.5; p.invuln = 2.5; this.slowMo = 1.2; this.addTrauma(0.5);
       this.fx.explosion(p.pos.x, p.pos.y, p.pos.z, 16, 0xff8020, { hot: COL.white }); this.fx.shockwave(p.pos.x, p.pos.y, p.pos.z, 60, 0xff8020, 0.8);
       for (const e of this.enemies) if (e.alive && !e.dying && e.pos.distanceTo(p.pos) < 50) this.damageEnemy(e, 120 * this.dmgOut(), { pos: e.pos, burn: 10, knock: 40, noBlock: true, quiet: true });
       this.ui.banner('Reborn in fire', 'The egg cracks. You rise.', 2400, true); Sound.play('evolve', 1); return;
@@ -999,23 +1023,42 @@ export class Game {
   }
 
   // ======================= CAMERA / POST =======================
-  camShake(k) { this.shake = Math.min(2.2, this.shake + k * (this.save.shake ?? 1)); }
+  // trauma shake: events add trauma (0..1), the camera shakes by trauma squared through smooth noise,
+  // and trauma bleeds away. Claw ~0.1, roar 0.3, a village going up 0.5, bosses 0.7.
+  addTrauma(t) { const k = this.save.shake ?? 1; if (k > 0) this.trauma = Math.min(1, this.trauma + t * k); }
   updateCamera(dt) {
-    const p = this.player, cam = this.camera, sc = this.scale();
-    const f = this.camF || V(0, 0, -1);
+    const p = this.player, cam = this.camera, sc = this.scale(), w = clamp(p.growth / 4, 0, 1);
+    const f = this.camF || V(0, 0, -1), calm = !!this.save.calmShake;
     // over the shoulder: the camera rides above and behind, looking parallel to the flight line,
     // so the dragon sits low in the frame and what you aim at stays visible above it
     const dist = 8 + sc * 7 + p.boostFx * 3, up = 2.5 + sc * 3.6;
-    let want = tmp.copy(p.pos).addScaledVector(f, -dist).add(tmp2.set(0, up, 0));
-    let look = tmp3.copy(p.pos).addScaledVector(f, 60).add(tmp2.set(0, up * 0.85, 0));
+    // look-ahead: the frame leads into sideways and vertical motion, so you see where you are flying
+    _lead.copy(p.vel).addScaledVector(f, -p.vel.dot(f)).multiplyScalar(calm ? 0.06 : 0.12);
+    const lmax = 2.5 + sc * 2.2; if (_lead.lengthSq() > lmax * lmax) _lead.setLength(lmax);
+    dampV(this.camLead, _lead, 2.8, dt);
+    // a little positional lag sells speed, but the dragon never runs away from the camera
+    if (!this.camPP) this.camPP = p.pos.clone();
+    dampV(this.camPP, p.pos, lerp(13, 8, w), dt); _lag.subVectors(this.camPP, p.pos); const lagMax = 1.2 + sc * 1.4;
+    if (_lag.lengthSq() > lagMax * lagMax) this.camPP.copy(p.pos).add(_lag.setLength(lagMax));
+    // the orbit swings smoothly behind you as you turn; heavier dragons swing slower
+    _off.copy(f).multiplyScalar(-dist); _off.y += up; _off.add(this.camLead);
+    if (!this.camOff) this.camOff = _off.clone(); else dampV(this.camOff, _off, lerp(12, 7, w), dt);
+    let want = tmp.copy(this.camPP).add(this.camOff);
+    let look = tmp3.copy(this.camPP).addScaledVector(f, 60).add(tmp2.set(0, up * 0.85, 0)).add(this.camLead);
     if (this.cine && this.cine.target) {
       const k = smooth(clamp(Math.min(this.cine.t, this.cine.dur - this.cine.t) / 0.6, 0, 1)); const tp = this.cine.target.aimPoint;
       look.lerp(tp, k); tmp4.subVectors(p.pos, tp).normalize(); want.lerp(tmp2.copy(p.pos).addScaledVector(tmp4, 18 + sc * 6).add(V(0, 8, 0)), k * 0.6);
     }
     const gy = this.world.heightAt(want.x, want.z); if (want.y < gy + 2.5) want.y = gy + 2.5;
-    this.camPos.lerp(want, 1 - Math.exp(-10 * dt)); cam.position.copy(this.camPos);
-    if (this.shake > 0) { const s = this.shake * 0.6; cam.position.x += rand(-s, s); cam.position.y += rand(-s, s); cam.position.z += rand(-s, s); this.shake = Math.max(0, this.shake - dt * 3); }
+    this.camPos.copy(want); cam.position.copy(this.camPos);
     cam.lookAt(look);
+    if (this.trauma > 0) {
+      this.shakeT += dt; const a = this.trauma * this.trauma * (calm ? 0.3 : 1), t = this.shakeT * 23, n = (o) => SHAKE_NOISE.n2(t, o) * 2 - 1;
+      const off = (0.5 + sc * 0.35) * a; _cr.set(1, 0, 0).applyQuaternion(cam.quaternion); _cu.set(0, 1, 0).applyQuaternion(cam.quaternion);
+      cam.position.addScaledVector(_cr, n(3.1) * off).addScaledVector(_cu, n(17.7) * off);
+      if (!calm) { cam.rotateZ(n(41.3) * 0.055 * a); cam.rotateX(n(59.9) * 0.03 * a); cam.rotateY(n(83.1) * 0.03 * a); }
+      this.trauma = Math.max(0, this.trauma - dt * 1.5);
+    }
     this.fovKick = Math.max(0, this.fovKick - dt * 22);
     const fov = this.baseFov + p.boostFx * 10 + this.fovKick; if (Math.abs(cam.fov - fov) > 0.05) { cam.fov = damp(cam.fov, fov, 10, dt); cam.updateProjectionMatrix(); }
   }

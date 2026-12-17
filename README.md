@@ -5,7 +5,32 @@ lantern-lit villages. Burn them, feed, and grow, visibly, from a hatchling into 
 throws stronger and stronger soldiers at you and sends a champion after every village you burn.
 
 Everything is original and generated at runtime: the dragon, villages, soldiers, bosses, textures, effects and audio are
-all procedural. There are no external assets. The whole game ships as one self-contained `index.html`.
+all procedural, and every frame, ornament and icon in the interface is hand-written SVG. The three typefaces are
+embedded, so nothing is fetched from the network. The whole game ships as one self-contained `index.html`.
+
+## The look
+
+The interface is dark wrought iron and worn gilt, lit by embers: framed panels with claw-cornered filigree, a blood
+glass heart orb ringed by your XP, faceted gems for tiers and ranks, and gothic display type. Fonts are
+[Grenze Gotisch](https://fonts.google.com/specimen/Grenze+Gotisch) for titles, Cormorant SC for engraved labels and
+Alegreya for text, all under the SIL Open Font License (see `src/fonts/OFL.txt`).
+
+The title logo is baked once at startup, pixel by pixel, like cast metal: a dark iron border, a rounded gilt wire and
+a chiselled gold-to-blood face, lit by one key light and a painted environment, with glints and a slow light sweep.
+The health and stamina orbs are liquid in glass, drawn by a small shader: the ray for each pixel is refracted into
+the ball and marched through a slowly swirling liquid with a rippling surface and a meniscus, and the liquid sloshes
+on a spring when the dragon banks or takes a blow. Without WebGL the orbs fall back to plain CSS liquid.
+
+## The feel
+
+- **Hit flash.** Every foe and boss flashes white for a moment on each damage tick (one shared shader, no material copies).
+- **Trauma shake.** Blows add trauma, the camera shakes with trauma squared and it decays fast: a claw barely ticks it,
+  a roar or a village blast hits harder, bosses hardest. *Settings > Reduce shake and camera sway* calms it.
+- **Impact particles.** Claw hits, kills, projectile impacts and burning villages throw sparks stretched along their
+  motion, from a pooled, capped buffer (smaller on phones).
+- **Camera.** It trails the dragon on a spring and leads a little toward where you are sliding.
+- **Weight.** A hatchling darts and stops on a coin; a grown tyrant takes a moment to get going, glides on, and leans
+  deeper and slower into its turns.
 
 ## Play
 
@@ -54,7 +79,10 @@ hole), pigments, permanent Genome upgrades, and **Dread** levels after a win.
   soldiers who fire them.
 - **A red ring with "!"** over a foe means it is charging an attack. Archers paint you with a red laser that locks just
   before they shoot. **Red ground** is about to be hit.
-- **Pips** under a health bar show a foe's tier. A crown marks an elite (it drops a hoard chest).
+- **Gems** under a health bar show a foe's tier. A crown marks an elite (it drops a hoard chest).
+- **The heart orb** holds your health, the ring around it fills with XP, and the gem under it is your level. A pale
+  ghost of lost blood drains away after a hit. The **golden orb** on desktop (the ring around Boost on touch) is your
+  stamina: Boost burns it and it refills as you fly. Chain kills quickly to build a streak on the right.
 
 ## Develop
 
@@ -65,5 +93,7 @@ npm run build     # bundles src/ + three.js into index.html
 
 Sources live in `src/` (ES modules, Three.js r187): `dragon.js` (procedural growing dragon), `enemies.js`, `bosses.js`,
 `world.js` (terrain, villages, burning), `fx.js` (particles, shockwaves, telegraphs), `game.js` (run logic),
-`hud.js` (enemy indicators), `ui.js` and `template.html` (menus), `audio.js` (synthesised sound), `main.js` (boot and
-lair). `window.__app.debug` has helpers for testing (`level(n)`, `give(id)`, `boss(id)`, `conquer(i)`, `god()`).
+`hud.js` (enemy indicators drawn on a canvas), `ui.js` and `template.html` (menus and HUD), `uiart.js` (the SVG
+frames, ornaments and textures), `icons.js` (gilded glyphs), `logo.js` (the baked metal logo), `orbs.js` (the liquid
+orbs), `audio.js` (synthesised sound), `main.js` (boot and lair).
+`build.mjs` inlines the subset fonts from `src/fonts/` as base64. `window.__app.debug` has helpers for testing (`level(n)`, `give(id)`, `boss(id)`, `conquer(i)`, `god()`).

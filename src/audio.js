@@ -61,9 +61,17 @@ const SFX = {
   bossIntro(v) { const t = now(); [55, 82.4, 110, 164.8].forEach((f) => tone('sawtooth', f, f, 2.6, 0.12 * v, t, filt('lowpass', 700, 1, master), 0.5)); SFX.boom(0.9); setTimeout(() => SFX.boom(0.7), 600); },
   victory(v) { const t = now(); [261, 329, 392, 523, 659].forEach((f, i) => tone('triangle', f, f, 3, 0.12 * v, t + i * 0.15, master, 0.1)); },
   death(v) { const t = now(); [392, 349, 311, 261, 196].forEach((f, i) => tone('triangle', f, f * 0.99, 0.9, 0.14 * v, t + i * 0.22, master, 0.02)); SFX.boom(0.8); },
-  click(v) { tone('triangle', 900, 700, 0.05, 0.1 * v); },
+  click(v) { tone('triangle', 900, 700, 0.05, 0.1 * v); hiss('bandpass', 3200, 2400, 3, 0.03, 0.05 * v); },
+  // ---- interface: iron, parchment and small bells ----
+  hover(v) { const t = now(); tone('triangle', 2600, 2100, 0.035, 0.025 * v, t); hiss('highpass', 6000, 5000, 1, 0.02, 0.02 * v, t); },
+  open(v) { const t = now(); tone('sine', 82, 46, 0.7, 0.42 * v, t); hiss('lowpass', 900, 120, 0.8, 0.6, 0.28 * v, t, master, 0.01); [523, 784, 1175].forEach((f, i) => tone('sine', f, f * 0.997, 1.4 - i * 0.3, 0.05 * v, t + 0.04 + i * 0.05, master, 0.004)); },
+  page(v) { const t = now(); hiss('bandpass', 2600, 700, 1.2, 0.14, 0.14 * v, t, master, 0.01); tone('triangle', 420, 300, 0.06, 0.05 * v, t + 0.05); },
+  deny(v) { const t = now(); tone('square', 130, 92, 0.12, 0.08 * v, t, filt('lowpass', 600, 1, master)); tone('sine', 96, 70, 0.16, 0.25 * v, t); },
+  confirm(v) { const t = now(); tone('sine', 110, 60, 0.3, 0.35 * v, t); [659, 988, 1319].forEach((f, i) => tone('triangle', f, f, 0.6 - i * 0.12, 0.09 * v, t + i * 0.045, master, 0.004)); hiss('highpass', 5000, 3000, 1, 0.12, 0.06 * v, t); },
+  deal(v) { const t = now(); for (let i = 0; i < 3; i++) { hiss('bandpass', 3400, 1500, 1.6, 0.07, 0.16 * v, t + i * 0.09, master, 0.003); tone('triangle', 300, 220, 0.04, 0.04 * v, t + i * 0.09); } },
+  ready(v) { const t = now(); tone('sine', 1568, 1560, 0.35, 0.05 * v, t, master, 0.004); tone('sine', 2349, 2340, 0.25, 0.03 * v, t + 0.03, master, 0.004); },
 };
-const MIN_GAP = { xp: 0.04, hit: 0.035, enemyShot: 0.05, boom: 0.06, zap: 0.04, shard: 0.04, breath: 0.05, scream: 0.25, kill: 0.04, bell: 0.4 };
+const MIN_GAP = { hover: 0.05, deal: 0.2, ready: 0.15, page: 0.06, xp: 0.04, hit: 0.035, enemyShot: 0.05, boom: 0.06, zap: 0.04, shard: 0.04, breath: 0.05, scream: 0.25, kill: 0.04, bell: 0.4 };
 
 export const Sound = {
   init,

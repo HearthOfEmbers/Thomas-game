@@ -1,4 +1,5 @@
-// Small SVG glyphs (24x24) for upgrades, abilities and bloodlines.
+// SVG glyphs (24x24) for upgrades, abilities, bloodlines and the interface. Paint comes from CSS:
+// .ic takes currentColor; the gilded variants (.ig-*) fill with gradients defined once in the page (#igGold etc).
 const P = {
   horn: '<path d="M4 21C6 11 11 5 21 2C15 7 12 12 10 21Z"/><path d="M8 13l3 1M7 16.5l3 .8" stroke="#000" stroke-opacity=".35" stroke-width="1.2" fill="none"/>',
   heart: '<path d="M12 21C5 15.5 2 11.5 2 7.6A4.6 4.6 0 0 1 12 5a4.6 4.6 0 0 1 10 2.6C22 11.5 19 15.5 12 21Z"/>',
@@ -30,8 +31,30 @@ const P = {
   up: '<path d="M4 15l8-8 8 8" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>',
   down: '<path d="M4 9l8 8 8-8" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>',
   pause: '<rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/>',
-  skull: '<path d="M12 2C6.5 2 3 6 3 10.5c0 3 1.5 5 3.5 6V20h3v-2h1v2h3v-2h1v2h3v-3.5c2-1 3.5-3 3.5-6C21 6 17.5 2 12 2Zm-4 8a2 2 0 1 1 0 4 2 2 0 0 1 0-4Zm8 0a2 2 0 1 1 0 4 2 2 0 0 1 0-4Z"/>',
+  skull: '<path fill-rule="evenodd" d="M12 2C6.5 2 3 6 3 10.5c0 3 1.5 5 3.5 6V20h3v-2h1v2h3v-2h1v2h3v-3.5c2-1 3.5-3 3.5-6C21 6 17.5 2 12 2Zm-4 8a2 2 0 1 1 0 4 2 2 0 0 1 0-4Zm8 0a2 2 0 1 1 0 4 2 2 0 0 1 0-4Z"/>',
+  // ---- interface glyphs ----
+  lantern: '<path d="M9 1.5h6v2h2.2l-1.2 2.2H8L6.8 3.5H9Z"/><path fill-rule="evenodd" d="M7.6 6.8h8.8l1 10.4-2.4 3H9l-2.4-3ZM12 9.6c-1.7 1.7-2.4 3.3-1.4 5 .6.9 2.2.9 2.8 0 1-1.7.3-3.3-1.4-5Z"/><path d="M9.8 21h4.4v1.6H9.8Z"/>',
+  hourglass: '<path fill-rule="evenodd" d="M5.5 2h13v2h-1.2c0 4-3.2 6-4.3 8 1.1 2 4.3 4 4.3 8h1.2v2h-13v-2h1.2c0-4 3.2-6 4.3-8-1.1-2-4.3-4-4.3-8H5.5Zm3.4 2c.2 2.6 2 4.2 3.1 5.6 1.1-1.4 2.9-3 3.1-5.6Zm3.1 11c-1.8 1-3.3 2.4-3.4 5h6.8c-.1-2.6-1.6-4-3.4-5Z"/>',
+  gear: '<path fill-rule="evenodd" d="M10.3 2h3.4l.5 2.6 1.9.8 2.2-1.5 2.4 2.4-1.5 2.2.8 1.9 2.6.5v3.4l-2.6.5-.8 1.9 1.5 2.2-2.4 2.4-2.2-1.5-1.9.8-.5 2.6h-3.4l-.5-2.6-1.9-.8-2.2 1.5-2.4-2.4 1.5-2.2-.8-1.9L2 13.7v-3.4l2.6-.5.8-1.9-1.5-2.2 2.4-2.4 2.2 1.5 1.9-.8ZM12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z"/>',
+  reroll: '<path d="M4 12a8 8 0 0 1 13.7-5.6L20 4v6h-6l2.3-2.3A6 6 0 0 0 6 12Z"/><path d="M20 12a8 8 0 0 1-13.7 5.6L4 20v-6h6l-2.3 2.3A6 6 0 0 0 18 12Z"/>',
+  chest: '<path d="M3 10.2C3 6.2 6 4 12 4s9 2.2 9 6.2Z"/><path fill-rule="evenodd" d="M3 11.4h18V20H3Zm7 1.8v3.2h4v-3.2Z"/>',
+  lock: '<path fill-rule="evenodd" d="M7 10V7a5 5 0 0 1 10 0v3h2v12H5V10Zm2 0h6V7a3 3 0 0 0-6 0Zm3 4a1.5 1.5 0 0 0-.8 2.8V19h1.6v-2.2A1.5 1.5 0 0 0 12 14Z"/>',
+  check: '<path d="M3 12.5l2-2 4.5 4.5L19 5.5l2 2L9.5 19Z"/>',
+  soul: '<path d="M12 1.5l7 7L12 22.5 5 8.5Z"/><path d="M5 8.5h14M8.6 8.5 12 22.5l3.4-14M12 1.5 8.6 8.5M12 1.5l3.4 7" stroke="#000" stroke-opacity=".34" stroke-width=".9" fill="none"/>',
+  helix: '<path d="M7 2c0 5 10 5 10 10S7 17 7 22M17 2c0 5-10 5-10 10s10 5 10 10" fill="none" stroke-width="2.2" stroke-linecap="round"/><path d="M8.6 5h6.8M8.6 19h6.8M9.6 9.6h4.8M9.6 14.4h4.8" fill="none" stroke-width="1.4" stroke-linecap="round"/>',
+  scale: '<path fill-rule="evenodd" d="M12 2C7 6 4 10 4 14a8 8 0 0 0 16 0c0-4-3-8-8-12Zm0 5c3 2.6 4.5 5 4.5 7.5a4.5 4.5 0 0 1-9 0C7.5 12 9 9.6 12 7Z"/>',
+  dread: '<path fill-rule="evenodd" d="M12 4.5c-4.5 0-7.5 3.2-7.5 7 0 2.4 1.2 4 3 5V20h2.5v-1.5h1V20h2v-1.5h1V20h2.5v-3.5c1.8-1 3-2.6 3-5 0-3.8-3-7-7.5-7Zm-3.2 6.5a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6Zm6.4 0a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6Z"/><path d="M5.6 7.6C3 6.5 1.8 4 2.3 1.6 3.9 3.8 5.8 4.4 7.6 5ZM18.4 7.6C21 6.5 22.2 4 21.7 1.6 20.1 3.8 18.2 4.4 16.4 5Z"/>',
+  bell: '<path d="M12 2a1.5 1.5 0 0 1 1.5 1.5v.6C16.6 5 18 8 18 11v4l2 3H4l2-3v-4c0-3 1.4-6 4.5-6.9v-.6A1.5 1.5 0 0 1 12 2Z"/><path d="M9.5 19.5h5a2.5 2.5 0 0 1-5 0Z"/>',
+  house: '<path fill-rule="evenodd" d="M12 3l9 8h-2.5v10h-13V11H3Zm-2 11v7h4v-7Z"/>',
+  moon: '<path d="M14.5 2.5A9.5 9.5 0 1 0 21.5 15 7.5 7.5 0 1 1 14.5 2.5Z"/>',
+  sword: '<path d="M19.5 2 22 4.5 10 16.5 7.5 14Z"/><path d="M5 12.5l6.5 6.5-1.5 1.5-2-2L5 21.5 2.5 19 5.5 16l-2-2Z"/>',
+  flame: '<path d="M12 1.5c1.2 4.8 7 7.5 7 13.5a7 7 0 0 1-14 0c0-4.2 3-5.6 3.2-9.6 2 2.2 2.4 3.6 3 5C12.6 8 12.4 4.6 12 1.5Z"/><path d="M12 12c.8 2.4 3 3.2 3 5.6a3 3 0 0 1-6 0c0-1.8 1.4-2.4 1.6-4 .6.8.9 1.4 1.2 2 .3-1.2.4-2.4.2-3.6Z" fill="#000" fill-opacity=".35"/>',
+  target: '<path fill-rule="evenodd" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 3a7 7 0 1 1 0 14 7 7 0 0 1 0-14Zm0 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z"/>',
+  mouse: '<path fill-rule="evenodd" d="M12 2a6.5 6.5 0 0 0-6.5 6.5v7a6.5 6.5 0 0 0 13 0v-7A6.5 6.5 0 0 0 12 2Zm-.8 2.2v5.3H7.6v-1a4.4 4.4 0 0 1 3.6-4.3Z"/>',
 };
 const BL_ICON = { ember: 'wake', frost: 'snow', storm: 'bolt', blight: 'blight', void: 'void' };
-export const icon = (id, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="0">${P[id] || P.skull}</svg>`;
+export const icon = (id, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="0" aria-hidden="true">${P[id] || P.skull}</svg>`;
 export const blIcon = (id, cls) => icon(BL_ICON[id] || 'wake', cls);
+// gradient paint names for categories and bloodlines (see the <defs> in template.html)
+export const CAT_IG = { body: 'ig-blood', power: 'ig-gold', weapon: 'ig-ame', rare: 'ig-ember' };
+export const BL_IG = { ember: 'ig-ember', frost: 'ig-rime', storm: 'ig-storm', blight: 'ig-blight', void: 'ig-void' };

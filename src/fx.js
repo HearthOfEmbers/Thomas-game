@@ -52,6 +52,69 @@ class Particles {
   clear() { this.life.fill(0); this.c.fill(0); }
 }
 
+// ---------- impact streaks: velocity-stretched sparks, drawn as camera-facing quads ----------
+// One instanced draw for the whole pool. The pool is a ring buffer with a fixed size and a per-frame
+// spawn budget, so a village going up never floods the GPU (phones get a smaller pool).
+const SVERT = `
+attribute vec3 iPos; attribute vec3 iDir; attribute vec4 iCol; attribute vec2 iSize;
+uniform vec3 uCam; varying vec4 vCol; varying vec2 vUv;
+void main(){
+  vec3 ax = iDir; vec3 toCam = normalize(uCam - iPos);
+  vec3 side = cross(ax, toCam); float sl = length(side); side = sl > 1e-4 ? side / sl : vec3(1.0, 0.0, 0.0);
+  vec3 p = iPos - ax * (position.y * iSize.y) + side * (position.x * iSize.x * (1.0 - position.y * 0.6));
+  vCol = iCol; vUv = position.xy;
+  gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+  if (iCol.a <= 0.001) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+}`;
+const SFRAG = `
+varying vec4 vCol; varying vec2 vUv;
+void main(){
+  float across = 1.0 - vUv.x * vUv.x; float along = 1.0 - vUv.y;
+  float a = across * across * along * vCol.a; float core = pow(across, 6.0) * (1.0 - vUv.y * 0.7);
+  gl_FragColor = vec4(vCol.rgb * (1.0 + core * 1.6), a);
+}`;
+class Streaks {
+  constructor(scene, max) {
+    this.max = max; this.cursor = 0; this.budget = 0;
+    this.p = new Float32Array(max * 3); this.v = new Float32Array(max * 3); this.d = new Float32Array(max * 3); this.c = new Float32Array(max * 4); this.s = new Float32Array(max * 2);
+    this.life = new Float32Array(max); this.age = new Float32Array(max); this.w0 = new Float32Array(max); this.stretch = new Float32Array(max);
+    this.c0 = new Float32Array(max * 3); this.c1 = new Float32Array(max * 3); this.drag = new Float32Array(max); this.grav = new Float32Array(max);
+    const g = new THREE.InstancedBufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
+    const ia = (arr, n) => new THREE.InstancedBufferAttribute(arr, n).setUsage(THREE.DynamicDrawUsage);
+    g.setAttribute('iPos', ia(this.p, 3)); g.setAttribute('iDir', ia(this.d, 3)); g.setAttribute('iCol', ia(this.c, 4)); g.setAttribute('iSize', ia(this.s, 2));
+    g.instanceCount = max;
+    this.mat = new THREE.ShaderMaterial({ uniforms: { uCam: { value: new THREE.Vector3() } }, vertexShader: SVERT, fragmentShader: SFRAG, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+    this.mesh = new THREE.Mesh(g, this.mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = 6; scene.add(this.mesh); this.geo = g;
+  }
+  add(x, y, z, vx, vy, vz, life, w, stretch, c0, c1, drag, grav) {
+    if (this.budget <= 0) return false; this.budget--;
+    const i = this.cursor; this.cursor = (this.cursor + 1) % this.max;
+    this.p[i * 3] = x; this.p[i * 3 + 1] = y; this.p[i * 3 + 2] = z; this.v[i * 3] = vx; this.v[i * 3 + 1] = vy; this.v[i * 3 + 2] = vz;
+    this.life[i] = life; this.age[i] = 0; this.w0[i] = w; this.stretch[i] = stretch; this.drag[i] = drag; this.grav[i] = grav;
+    this.c0[i * 3] = c0.r; this.c0[i * 3 + 1] = c0.g; this.c0[i * 3 + 2] = c0.b; this.c1[i * 3] = c1.r; this.c1[i * 3 + 1] = c1.g; this.c1[i * 3 + 2] = c1.b;
+    return true;
+  }
+  update(dt, cam) {
+    this.budget = Math.ceil(this.max * 0.3); this.mat.uniforms.uCam.value.copy(cam);
+    const { p, v, d, c, s, life, age } = this; let any = false;
+    for (let i = 0; i < this.max; i++) {
+      if (life[i] <= 0) { if (c[i * 4 + 3] !== 0) { c[i * 4 + 3] = 0; any = true; } continue; }
+      any = true; age[i] += dt; const k = age[i] / life[i];
+      if (k >= 1) { life[i] = 0; c[i * 4 + 3] = 0; continue; }
+      const dr = Math.exp(-this.drag[i] * dt), j = i * 3;
+      v[j] *= dr; v[j + 1] = v[j + 1] * dr + this.grav[i] * dt; v[j + 2] *= dr;
+      p[j] += v[j] * dt; p[j + 1] += v[j + 1] * dt; p[j + 2] += v[j + 2] * dt;
+      const sp = Math.hypot(v[j], v[j + 1], v[j + 2]) || 1e-4; d[j] = v[j] / sp; d[j + 1] = v[j + 1] / sp; d[j + 2] = v[j + 2] / sp;
+      s[i * 2] = this.w0[i] * (1 - k * 0.6); s[i * 2 + 1] = Math.min(sp * this.stretch[i], 9) + this.w0[i];
+      const q = i * 4; c[q] = this.c0[j] + (this.c1[j] - this.c0[j]) * k; c[q + 1] = this.c0[j + 1] + (this.c1[j + 1] - this.c0[j + 1]) * k; c[q + 2] = this.c0[j + 2] + (this.c1[j + 2] - this.c0[j + 2]) * k;
+      c[q + 3] = (1 - k) * (1 - k);
+    }
+    if (any || this.dirty) { const a = this.geo.attributes; a.iPos.needsUpdate = a.iDir.needsUpdate = a.iCol.needsUpdate = a.iSize.needsUpdate = true; }
+    this.dirty = any;
+  }
+}
+
 const C = (h) => new THREE.Color(h);
 export const COL = {
   white: C(0xffffff), fireHot: C(0xfff0b0), fire: C(0xff8a2a), fireDeep: C(0xc0200a), ember: C(0xff5a10), smoke: C(0x2a2228), smokeLight: C(0x5a5058),
@@ -64,7 +127,9 @@ export function createFx(scene, opts = {}) {
   const add = new Particles(scene, Math.round(4200 * Math.max(0.5, dens)), glowTex(), true);
   const sparks = new Particles(scene, Math.round(1400 * Math.max(0.5, dens)), sparkTex(), true);
   const smoke = new Particles(scene, Math.round(1500 * Math.max(0.5, dens)), smokeTex(), false);
-  const fx = { density: dens, add, sparks, smoke, t: 0 };
+  // impacts get their own capped pool: 640 streaks on desktop, 260 on phones (scaled down further by quality)
+  const streaks = new Streaks(scene, Math.round((opts.mobile ? 260 : 640) * Math.max(0.6, dens)));
+  const fx = { density: dens, add, sparks, smoke, streaks, t: 0 };
   const col = (c) => (c && c.isColor ? c : _c1.set(c));
 
   // ---------- particle helpers ----------
@@ -88,6 +153,23 @@ export function createFx(scene, opts = {}) {
   fx.sparkBurst = (x, y, z, c, n = 10, speed = 20, size = 1.2, life = 0.45) => {
     const cc = col(c).clone(); n = Math.max(1, Math.round(n * dens));
     for (let i = 0; i < n; i++) { _v.set(rand(-1, 1), rand(-0.3, 1), rand(-1, 1)).normalize().multiplyScalar(speed * rand(0.4, 1)); sparks.add(x, y, z, _v.x, _v.y, _v.z, life * rand(0.6, 1.3), size, 0.1, cc, null, 1, 3, -18); }
+  };
+  // impact: a spray of hot streaks along dir (or all around when dir is null), a white-hot pop at the point,
+  // and for heavy hits a few slower embers. power ~0.5 (a spark) .. 1 (claw hit) .. 3 (a village blowing apart)
+  const _h = new THREE.Color(), _m = new THREE.Color(), _d = new THREE.Vector3(), _o = new THREE.Vector3();
+  fx.impact = (x, y, z, dir, c, power = 1, o = {}) => {
+    const cc = col(c); _m.copy(cc); _h.copy(o.hot ? col(o.hot) : cc).lerp(COL.white, o.hot ? 0 : 0.65);
+    const n = Math.max(3, Math.round((5 + 9 * power) * Math.min(1, dens + 0.2)));
+    const spd = (o.speed || 34) * (0.7 + 0.3 * Math.min(power, 2.5)), grav = o.grav ?? -36, cone = o.cone ?? 0.65;
+    const w = (o.width || 0.16) * (0.8 + 0.25 * Math.min(power, 3)), life = o.life || 0.32;
+    for (let i = 0; i < n; i++) {
+      _o.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)); if (_o.lengthSq() < 1e-4) _o.set(0, 1, 0); _o.normalize();
+      if (dir) { _d.copy(dir).normalize().addScaledVector(_o, cone); if (_d.lengthSq() < 1e-4) _d.copy(_o); _d.normalize(); } else _d.copy(_o).setY(Math.abs(_o.y) * 0.8 + 0.2).normalize();
+      const v = spd * rand(0.35, 1);
+      if (!streaks.add(x, y, z, _d.x * v, _d.y * v, _d.z * v, life * rand(0.55, 1.2), w * rand(0.6, 1.2), o.stretch ?? 0.035, _h, _m, o.drag ?? 3.2, grav)) break;
+    }
+    add.add(x, y, z, 0, 0, 0, 0.12 + 0.03 * power, 2.4 * Math.sqrt(power) + 0.8, 0.4, COL.white, _m, 0.9, 0, 0);
+    if (power >= 1.4) for (let i = 0, m = Math.round(power * 3 * dens); i < m; i++) add.add(x, y, z, rand(-6, 6), rand(3, 12), rand(-6, 6), rand(0.6, 1.2), 1.1, 0.2, COL.fireHot, COL.ember, 1, 1.5, -6);
   };
   fx.trail = (x, y, z, c, size = 1.2, life = 0.3, c2) => add.add(x, y, z, rand(-0.5, 0.5), rand(-0.5, 0.5), rand(-0.5, 0.5), life, size, size * 0.15, col(c).clone(), c2 ? _c2.set(c2).clone() : null, 0.9, 1, 0);
 
@@ -205,7 +287,7 @@ export function createFx(scene, opts = {}) {
     fx.t += dt;
     const sc = (viewH || 700) / (2 * Math.tan((camera.fov * Math.PI) / 360));
     add.mat.uniforms.uScale.value = sc; sparks.mat.uniforms.uScale.value = sc; smoke.mat.uniforms.uScale.value = sc;
-    add.update(dt); sparks.update(dt); smoke.update(dt);
+    add.update(dt); sparks.update(dt); smoke.update(dt); streaks.update(dt, camera.position);
     for (const R of rings) { if (!R.m.visible) continue; R.t += dt; const k = R.t / R.life; if (k >= 1) { R.m.visible = false; continue; } const e = 1 - Math.pow(1 - k, 3); R.m.scale.setScalar(Math.max(0.01, R.r * e)); R.m.material.opacity = (1 - k) * 0.95; }
     for (const S of slashes) { if (!S.m.visible) continue; S.t += dt; const k = S.t / S.life; if (k >= 1) { S.m.visible = false; continue; } S.m.scale.setScalar(S.r * (0.75 + k * 0.4)); S.m.rotation.y += S.spin * dt; S.m.material.opacity = 1 - k * k; }
     for (const W of warns) { if (!W.active) continue; W.t += dt; const k = clamp(W.t / W.life, 0, 1); W.fill.scale.setScalar(Math.max(0.02, k)); W.fill.material.opacity = 0.35 + k * 0.5; W.rim.material.opacity = 0.55 + Math.sin(fx.t * 18) * 0.25 + k * 0.2; if (W.t > W.life + 0.05 && W.auto !== false) { W.active = false; W.g.visible = false; } }
@@ -226,6 +308,7 @@ export function createFx(scene, opts = {}) {
 
   fx.dispose = () => {
     [add, sparks, smoke].forEach((p) => { scene.remove(p.pts); p.geo.dispose(); p.mat.dispose(); });
+    scene.remove(streaks.mesh); streaks.geo.dispose(); streaks.mat.dispose();
     [...rings, ...slashes].forEach((r) => { scene.remove(r.m); r.m.material.dispose(); });
     warns.forEach((w) => { scene.remove(w.g); w.rim.material.dispose(); w.fill.material.dispose(); });
     beams.forEach((b) => { scene.remove(b.m); b.m.material.dispose(); });

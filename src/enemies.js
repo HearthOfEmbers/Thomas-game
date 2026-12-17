@@ -12,24 +12,26 @@ const V3 = THREE.Vector3;
 const _v = new V3(), _v2 = new V3(), _v3 = new V3(), _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _s = new V3();
 
 // ---------- shared material: vertex colour + per-vertex emissive + rim ----------
-function makeMat(rimHex, flash = false) {
+// The hit flash is the uHit uniform: every enemy shares one program, and a flashing enemy just points its
+// meshes at one of two shared materials whose uHit is set (full pop, then a softer tail). Nothing is cloned.
+function makeMat(rimHex, hit = 0) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.25 });
-  const rim = { value: new THREE.Color(rimHex) };
+  const rim = { value: new THREE.Color(rimHex) }, uHit = { value: hit }; m.userData.hit = uHit;
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.uRim = rim;
+    sh.uniforms.uRim = rim; sh.uniforms.uHit = uHit;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float emis; varying float vEmis;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvEmis = emis;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vEmis; uniform vec3 uRim;')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vEmis; uniform vec3 uRim; uniform float uHit;')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         totalEmissiveRadiance += diffuseColor.rgb * vEmis * 2.6 + uRim * pow(1.0 - clamp(abs(dot(normal, normalize(vViewPosition))), 0.0, 1.0), 2.5);
-        ${flash ? 'totalEmissiveRadiance += vec3(2.2);' : ''}`);
+        totalEmissiveRadiance = mix(totalEmissiveRadiance, vec3(3.2, 3.05, 2.9), uHit);`);
   };
-  m.customProgramCacheKey = () => 'enemy' + (flash ? 'f' : '');
+  m.customProgramCacheKey = () => 'enemy';
   return m;
 }
-export const EMAT = { body: null, flash: null, frozen: null };
+export const EMAT = { body: null, hit: null, frozen: null };
 function mats() {
   if (!EMAT.body) {
-    EMAT.body = makeMat(0x7a5a40); EMAT.flash = makeMat(0xffffff, true);
+    EMAT.body = makeMat(0x7a5a40); EMAT.hit = [makeMat(0xffffff, 1), makeMat(0xffe0c0, 0.42)];
     EMAT.frozen = new THREE.MeshStandardMaterial({ color: 0xdff8ff, roughness: 0.15, metalness: 0.3, emissive: 0x9fdcff, emissiveIntensity: 0.6 });
   }
   return EMAT;
