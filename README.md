@@ -5,7 +5,15 @@ lantern-lit villages. Burn them, feed, and grow, visibly, from a hatchling into 
 throws stronger and stronger soldiers at you and sends a champion after every village you burn.
 
 Everything is original and generated at runtime: the dragon, villages, soldiers, bosses, textures, effects and audio are
-all procedural. There are no external assets. The whole game ships as one self-contained `index.html`.
+all procedural, and every frame, ornament and icon in the interface is hand-written SVG. The three typefaces are
+embedded, so nothing is fetched from the network. The whole game ships as one self-contained `index.html`.
+
+## The look
+
+The interface is dark wrought iron and worn gilt, lit by embers: framed panels with claw-cornered filigree, a blood
+glass heart orb ringed by your XP, faceted gems for tiers and ranks, and gothic display type. Fonts are
+[Grenze Gotisch](https://fonts.google.com/specimen/Grenze+Gotisch) for titles, Cormorant SC for engraved labels and
+Alegreya for text, all under the SIL Open Font License (see `src/fonts/OFL.txt`).
 
 ## Play
 
@@ -54,7 +62,9 @@ hole), pigments, permanent Genome upgrades, and **Dread** levels after a win.
   soldiers who fire them.
 - **A red ring with "!"** over a foe means it is charging an attack. Archers paint you with a red laser that locks just
   before they shoot. **Red ground** is about to be hit.
-- **Pips** under a health bar show a foe's tier. A crown marks an elite (it drops a hoard chest).
+- **Gems** under a health bar show a foe's tier. A crown marks an elite (it drops a hoard chest).
+- **The heart orb** holds your health, the ring around it fills with XP, and the gem under it is your level. A pale
+  ghost of lost blood drains away after a hit. Chain kills quickly to build a streak on the right.
 
 ## Develop
 
@@ -65,5 +75,6 @@ npm run build     # bundles src/ + three.js into index.html
 
 Sources live in `src/` (ES modules, Three.js r187): `dragon.js` (procedural growing dragon), `enemies.js`, `bosses.js`,
 `world.js` (terrain, villages, burning), `fx.js` (particles, shockwaves, telegraphs), `game.js` (run logic),
-`hud.js` (enemy indicators), `ui.js` and `template.html` (menus), `audio.js` (synthesised sound), `main.js` (boot and
-lair). `window.__app.debug` has helpers for testing (`level(n)`, `give(id)`, `boss(id)`, `conquer(i)`, `god()`).
+`hud.js` (enemy indicators drawn on a canvas), `ui.js` and `template.html` (menus and HUD), `uiart.js` (the SVG
+frames, ornaments and textures), `icons.js` (gilded glyphs), `audio.js` (synthesised sound), `main.js` (boot and lair).
+`build.mjs` inlines the subset fonts from `src/fonts/` as base64. `window.__app.debug` has helpers for testing (`level(n)`, `give(id)`, `boss(id)`, `conquer(i)`, `god()`).

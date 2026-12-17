@@ -107,6 +107,8 @@ function boot() {
   app.game = new Game(app);
   app.lair = createLair(gfx); app.lair.setDragon(app.save.bloodline, app.save.palette);
   Sound.setMuted(!!app.save.muted);
+  // warm the embedded faces so the canvas overlay draws with them from the first frame
+  try { ['800 20px "Grenze Gotisch"', '700 16px "Cormorant SC"', '700 16px Alegreya', 'italic 600 16px Alegreya'].forEach((f) => document.fonts.load(f)); } catch (_) { /* old browser */ }
   app.mode = 'title'; app.ui.showTitle();
   const resize = () => { gfx.resize(); app.ui.resize(); if (app.game.scene) app.game.resize(); };
   window.addEventListener('resize', resize); resize();
