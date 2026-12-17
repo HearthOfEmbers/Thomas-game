@@ -1,0 +1,69 @@
+# SWARMED
+
+A dark, blood-moon dragon roguelike for **phones** and desktop browsers. You hatch as a tiny dragon in a kingdom of
+lantern-lit villages. Burn them, feed, and grow, visibly, from a hatchling into a city-ending Tyrant, while the kingdom
+throws stronger and stronger soldiers at you and sends a champion after every village you burn.
+
+Everything is original and generated at runtime: the dragon, villages, soldiers, bosses, textures, effects and audio are
+all procedural. There are no external assets. The whole game ships as one self-contained `index.html`.
+
+## Play
+
+Open `index.html` in any modern browser. It works offline, from GitHub Pages, or from any static host. On Android,
+Chrome in landscape is best. "Add to Home screen" gives you full screen.
+
+### Touch
+| Control | Action |
+| --- | --- |
+| Left thumb | Floating stick: fly toward where the camera looks |
+| Right thumb drag | Look and steer, including up and down |
+| Breath button | Your bloodline's breath. It also fires on its own at whatever you are facing (toggle in settings) |
+| Claw | Lunge, then rend everything around you in a huge sweep |
+| Roar | Your bloodline's great power |
+| Boost | Dash. Drains stamina, tears you free of harpoons |
+| Up arrow | Climb |
+
+### Keyboard, mouse, gamepad
+`WASD` fly, mouse look (click to capture), `Space`/`C` climb/dive, `LMB` breath, `RMB` or `F` claw, `Q`/`E` roar,
+`Shift` boost, `Esc` pause, `1`-`3` pick an upgrade. Gamepads work too: sticks fly and look, `RT` breath, `LT` boost,
+`X` claw, `Y` roar, `A`/`B` climb/dive.
+
+## The run
+
+1. **Hatch.** You start as a Hatchling. XP from kills and burning buildings levels you up; each level offers three
+   upgrades, and every upgrade changes how your dragon looks: longer horns, iron plates, a glowing furnace chest,
+   burning wing edges, a mace tail, orbiting fire, little whelps that fly beside you, a second head.
+2. **Evolve.** At levels 5, 10, 15 and 21 you evolve: Hatchling, Whelp, Drake, Wyrm, Tyrant. Each stage is bigger, with
+   a longer neck and tail, broader wings, heavier horns and a wider claw sweep and roar.
+3. **Burn the villages.** Each village's Heartlantern is shielded until you burn half its houses and topple its bell
+   chapel (which keeps ringing for reinforcements). Destroy the lantern and the whole village goes up: houses catch
+   fire, then blow apart one after another.
+4. **Slay the champions.** Every burned village summons a boss: **The Iron Abbot** (bell-headed giant: hammer slams,
+   shockwaves, toll rings, censer bombs), **The Lumen Seraph** (blade-winged angel: dives, lances, spirals) and the
+   final **Radiant Warden** (three phases of volleys, ring gaps, twin beams and a sky of strikes).
+5. **Get stronger, and so do they.** Threat rises from Peasant to Militia, Ironclad, Sunsworn and Radiant. Soldiers grow
+   from hooded farmhands with lanterns into armoured, gilded, haloed knights.
+
+Between runs, spend essence in **the Lair**: five bloodlines (Ember fireballs and inferno roar, Rime piercing ice and a
+freezing howl, Storm chain lightning and a thunder roar, Blight acid pools and a plague roar, Void beam and a black
+hole), pigments, permanent Genome upgrades, and **Dread** levels after a win.
+
+### Reading the battlefield
+- **Your attacks** are your bloodline's colour.
+- **Enemy attacks** are always an azure glow with a white core and a spinning red ring, so they never look like the
+  soldiers who fire them.
+- **A red ring with "!"** over a foe means it is charging an attack. Archers paint you with a red laser that locks just
+  before they shoot. **Red ground** is about to be hit.
+- **Pips** under a health bar show a foe's tier. A crown marks an elite (it drops a hoard chest).
+
+## Develop
+
+```bash
+npm install
+npm run build     # bundles src/ + three.js into index.html
+```
+
+Sources live in `src/` (ES modules, Three.js r187): `dragon.js` (procedural growing dragon), `enemies.js`, `bosses.js`,
+`world.js` (terrain, villages, burning), `fx.js` (particles, shockwaves, telegraphs), `game.js` (run logic),
+`hud.js` (enemy indicators), `ui.js` and `template.html` (menus), `audio.js` (synthesised sound), `main.js` (boot and
+lair). `window.__app.debug` has helpers for testing (`level(n)`, `give(id)`, `boss(id)`, `conquer(i)`, `god()`).
