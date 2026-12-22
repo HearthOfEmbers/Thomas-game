@@ -29,13 +29,13 @@ function createLair(gfx) {
     vertexShader: 'varying vec3 vP; void main(){ vP=normalize(position); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
     fragmentShader: `varying vec3 vP; uniform float uT;
       void main(){ float h=vP.y; vec3 c=mix(vec3(0.10,0.02,0.04),vec3(0.015,0.006,0.02),smoothstep(-0.1,0.6,h));
-        vec3 md=normalize(vec3(-0.42,0.36,-0.83)); float m=dot(vP,md);
-        c+=vec3(1.0,0.18,0.1)*smoothstep(0.9965,0.998,m)*1.8 + vec3(0.6,0.05,0.04)*pow(max(m,0.0),80.0)*0.7 + vec3(0.25,0.02,0.03)*pow(max(m,0.0),8.0)*0.12;
+        vec3 md=normalize(vec3(0.06,0.035,-0.99)); float m=dot(normalize(vP),md);
+        c+=vec3(1.0,0.18,0.1)*smoothstep(0.9965,0.9969,m)*0.84 + vec3(0.6,0.05,0.04)*pow(max(m,0.0),80.0)*0.7 + vec3(0.25,0.02,0.03)*pow(max(m,0.0),8.0)*0.12;
         c+=vec3(0.3,0.04,0.05)*exp(-abs(h-0.02)*9.0)*0.25; gl_FragColor=vec4(c,1.0); }` }));
   scene.add(sky);
-  scene.add(new THREE.HemisphereLight(0x6a5aa0, 0x1a060a, 1.3));
-  const key = new THREE.DirectionalLight(0xd8c0ff, 1.8); key.position.set(6, 10, 8); scene.add(key);
-  const rim = new THREE.DirectionalLight(0xff2a3c, 3.4); rim.position.set(-6, 4, -10); scene.add(rim);
+  scene.add(new THREE.HemisphereLight(0xc6caff, 0x4b1e24, 1.4));
+  const key = new THREE.DirectionalLight(0xffe6d3, 3.1); key.position.set(6, 10, 8); scene.add(key);
+  const rim = new THREE.DirectionalLight(0xff4152, 3.1); rim.position.set(-6, 4, -10); scene.add(rim);
   const fire = new THREE.PointLight(0xff6a20, 30, 26, 1.6); fire.position.set(-4.5, 1.5, -1); scene.add(fire);
   // ledge: a craggy shelf that falls away into fog
   const st = stoneTex().clone(); st.needsUpdate = true; st.wrapS = st.wrapT = THREE.RepeatWrapping; st.repeat.set(6, 6);
@@ -53,7 +53,21 @@ function createLair(gfx) {
   for (let i = 0; i < 16; i++) { const a = rand(0, TAU), r = rand(6, 13); const m = new THREE.Mesh(new THREE.DodecahedronGeometry(rand(0.5, 2.2), 0), rockM); m.position.set(Math.cos(a) * r, rand(-0.8, 0), Math.sin(a) * r - 3); m.scale.y = rand(0.5, 1.2); m.rotation.set(rand(0, 6), rand(0, 6), rand(0, 6)); scene.add(m); }
   // distant peaks, silhouettes against the moon
   const peakM = new THREE.MeshStandardMaterial({ color: 0x120810, roughness: 1, flatShading: true });
-  for (let i = 0; i < 12; i++) { const a = -Math.PI / 2 + rand(-1.3, 1.3), r = rand(110, 170); const m = new THREE.Mesh(new THREE.ConeGeometry(rand(20, 45), rand(40, 95), 7), peakM); m.position.set(Math.cos(a) * r, -30, Math.sin(a) * r); m.rotation.y = rand(0, 6); scene.add(m); }
+  // Irregular ridgelines keep the sky behind the dragon clear.
+  for (let i = 0; i < 22; i++) {
+    const x = (i-11)*12, z = -105 - 14*Math.sin(i*27);
+    const ridge = new THREE.DodecahedronGeometry(1,1);
+    const pos = ridge.attributes.position;
+    for (let j = 0; j < pos.count; j++) {
+      const u = pos.getX(j), v = pos.getY(j), w = pos.getZ(j);
+      const h = nz.fbm(u*3+i, w*2, 3);
+      pos.setXYZ(j, u*22 + v*6, v*(28+9*Math.cos(i*17)) + h*9, w*18);
+    }
+    ridge.computeVertexNormals();
+    const crag = new THREE.Mesh(ridge, peakM);
+    crag.position.set(x,-49,z);
+    scene.add(crag);
+  }
   // the hoard: coins and a few glowing gems
   const goldM = new THREE.MeshStandardMaterial({ color: 0xc89a40, metalness: 0.95, roughness: 0.3, emissive: 0x2a1400 });
   const coin = new THREE.CylinderGeometry(0.16, 0.16, 0.04, 10); const coins = new THREE.InstancedMesh(coin, goldM, 140); const dm = new THREE.Object3D();
@@ -75,9 +89,9 @@ function createLair(gfx) {
     L.t += dt; const d = L.dragon; const sc = STAGES[L.stage].scale;
     if (d) {
       d.root.position.set(0, 1.2 + sc * 1.3 + Math.sin(L.t * 1.3) * 0.15, 0); d.root.scale.setScalar(sc);
-      d.root.rotation.y = 0.95 + Math.sin(L.t * 0.25) * 0.35; d.aimYaw = Math.sin(L.t * 0.6) * 0.3; d.aimPitch = 0.15 + Math.sin(L.t * 0.4) * 0.1;
+      d.root.rotation.y = 0.57 + Math.sin(L.t * 0.25) * 0.21; d.aimYaw = -.15 + Math.sin(L.t * 0.6) * 0.1; d.aimPitch = 0.15 + Math.sin(L.t * 0.4) * 0.1;
       const br = Math.sin(L.t * 0.5) > 0.93;
-      d.update(dt, { flap: 0.55, breathing: br });
+      d.update(dt, { flap: 0.44, breathing: br });
       if (br) { const m = d.mouths[0]; if (m) { const p = m.getWorldPosition(new THREE.Vector3()); const f = new THREE.Vector3(0, 0, 1).applyQuaternion(d.root.quaternion); fx.glow(p.x, p.y, p.z, f.x * 6 + rand(-1, 1), rand(0, 2), f.z * 6 + rand(-1, 1), 0.6, 1.2 * sc, 3 * sc, L.bl.hot, 0.9, 1.5, 2, L.bl.color); } }
     }
     if (Math.random() < 0.5) fx.glow(rand(-14, 14), rand(-1, 2), rand(-8, 8), rand(-0.5, 0.5), rand(1.5, 3.5), rand(-0.5, 0.5), rand(2, 4), 0.35, 0.05, COL.ember, 0.9, 0.2, 0);
@@ -85,11 +99,11 @@ function createLair(gfx) {
     fire.intensity = 24 + Math.sin(L.t * 7) * 5 + Math.random() * 5;
     // framing: the dragon sits left of the panel on landscape, above it on portrait, centred on the title
     const asp = w / h, land = asp > 1, title = mode === 'title';
-    const D = 4 + sc * 13 + sc * sc * 3, tY = 1.0 + sc * 1.6;
+    const D = 2 + sc * 12.8 + sc * sc * 6.1, tY = 1.0 + sc * 1.6;
     L.camD = damp(L.camD, D * (title ? 1.25 : 1) * (land ? 1 : 1.35), 3, dt); L.camY = damp(L.camY, tY, 3, dt);
-    cam.aspect = asp; cam.fov = land ? 40 : 50; cam.position.set(Math.sin(L.t * 0.1) * 1.5 + 1.5, L.camY + 1.2 + sc * 0.8, L.camD);
+    cam.aspect = asp; cam.fov = land ? 40 : 50; cam.position.set(Math.sin(L.t * 0.1) * 1.5 + 1.5, L.camY + 1.62 + sc * 3.1, L.camD);
     L.look.set(-0.5 * sc, L.camY, 0); cam.lookAt(L.look);
-    cam.clearViewOffset(); if (!title) { if (land) cam.setViewOffset(w, h, w * 0.2, 0, w, h); else cam.setViewOffset(w, h, 0, h * 0.22, w, h); }
+    cam.clearViewOffset(); if (!title) { if (land) cam.setViewOffset(w, h, w * 0.245, 0, w, h); else cam.setViewOffset(w, h, 0, h * 0.22, w, h); }
     cam.updateProjectionMatrix();
     fx.update(dt, cam, h * gfx.dpr);
   };

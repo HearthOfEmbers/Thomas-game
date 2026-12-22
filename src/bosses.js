@@ -1,6 +1,7 @@
 // Three bosses, one per conquered village: the Iron Abbot (walker), the Lumen Seraph (flyer), the Radiant Warden (final).
 // Telegraphs are red. Attacks are azure. Weak points glow gold.
 import * as THREE from 'three';
+import { Sculpt, profile } from './sculpt.js';
 import { glowTex } from './tex.js';
 import { BOSSES } from './data.js';
 import { addRim } from './dragon.js';
@@ -50,10 +51,27 @@ class Abbot extends Boss {
     const iron = this.mat(std(0x2c2c34, { roughness: 0.55 })), gold = this.mat(std(0xc8a050, { emissive: 0x402000 })), bronze = this.mat(std(0x9a7030, { side: THREE.DoubleSide, emissive: 0x301800 }));
     const cloth = this.mat(new THREE.MeshStandardMaterial({ color: 0x1a1418, roughness: 0.95 }));
     const g = this.g; const add = (geo, m, x, y, z, p = g) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; p.add(o); return o; };
-    add(new THREE.ConeGeometry(8, 22, 12, 1, true), cloth, 0, 11, 0);
+    // Fluted vestments with a fitted waist and a flared, weighted hem.
+    const robe = profile([[0,0,0,8],[0,1.6,0,7.64],[0,14,0,4.71],[0,21,0,4.19]],32);
+    const posAttr = robe.attributes.position;
+    for (let i=0;i<posAttr.count;i+=2) {
+      posAttr.setX(i,posAttr.getX(i)*.873);
+      posAttr.setZ(i,posAttr.getZ(i)*.873);
+    }
+    robe.computeVertexNormals();
+    add(robe, cloth, 0, 0, 0);
     add(new THREE.TorusGeometry(7.8, 0.45, 6, 24), gold, 0, 0.8, 0).rotation.x = Math.PI / 2;
     add(new THREE.CylinderGeometry(4.6, 5.6, 9, 8), iron, 0, 24, 0);
-    add(new THREE.BoxGeometry(5.2, 6, 0.6), gold, 0, 24.5, 3.1);
+    const regalia = new Sculpt();
+    regalia.sweep(g,gold,0xffffff,[[0,8,7,0],[0,16,4.55,1.7,.38],[0,21,5.51,2,.44],
+      [0,26,4.9,3.24,.53],[0,28.47,4.15,1.53,.41]],6);
+    for (const s of [-1,1]) {
+      for (let j=0;j<3;j++) {
+        const y = 25.8+j*1.24, x = s*(4.83+j*.69);
+        regalia.sweep(g,gold,0xffffff,[[0,y-2,5.11,.18],[x*.82,y,3.3,.64],[x,y+.46,2.38,.45],[x*1.5,y+1.88,-.3,0]]);
+      }
+    }
+    regalia.finish();
     for (const s of [-1, 1]) add(new THREE.SphereGeometry(2.6, 10, 8), iron, s * 5.4, 28, 0).scale.set(1, 0.8, 1);
     // bell head with a glowing weak point inside
     this.bell = add(new THREE.CylinderGeometry(2.6, 4.6, 6.5, 14, 1, true), bronze, 0, 32.5, 0);
@@ -61,6 +79,10 @@ class Abbot extends Boss {
     this.coreMat = basic(0xffd890, 2.8); this.core = add(new THREE.SphereGeometry(1.6, 12, 10), this.coreMat, 0, 31.6, 0);
     this.coreGlow = glow(0xffc860, 18, 0.8); this.coreGlow.position.y = 31.6; g.add(this.coreGlow);
     for (const s of [-1, 1]) add(new THREE.BoxGeometry(0.5, 0.25, 0.2), basic(0xffe0a0, 3), s * 1.2, 33.5, 3.4);
+    for (const [height,radius] of [[29.41,4.63],[30.2,4.39],[35.4,2.74]]) {
+      add(new THREE.TorusGeometry(radius,.21,6,32),gold,0,height,0).rotation.x = Math.PI/2;
+    }
+    add(new THREE.TorusGeometry(1.36,.36,6,24),gold,0,39,0);
     // arms
     this.armR = new THREE.Group(); this.armR.position.set(6.2, 27.5, 0); g.add(this.armR);
     add(new THREE.CylinderGeometry(1.2, 1.0, 9, 8), iron, 0, -4.5, 0, this.armR);
@@ -137,7 +159,17 @@ class Seraph extends Boss {
     super(game, 'seraph', pos); this.phases = 2; this.r = 7;
     const white = this.mat(std(0xeee6d4, { roughness: 0.25, metalness: 0.55, emissive: 0x403010 })), gold = this.mat(std(0xe0b850, { emissive: 0x604010 }));
     const g = this.g; const add = (geo, m, x, y, z, p = g) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; p.add(o); return o; };
-    add(new THREE.OctahedronGeometry(3, 0), white, 0, 0, 0).scale.set(1, 2.2, 0.8);
+    add(profile([[0,-7,0,0],[0,-3,0,1.91],[0,0,0,1.41],[0,3,0,2.96,2],
+      [0,5,0,3.19,1.62],[0,6,0,1.02]],10),white,0,0,0);
+    const mantle = new Sculpt();
+    for (const s of [-1,1]) {
+      mantle.sweep(g,gold,0xffffff,[[s*.39,6,1,.26],[s*2.8,5,0,1.29],[s*3.37,2,0,.77],
+        [s*3.13,-.4,1,.49],[s*3.26,-2.2,1.39,0]]);
+      mantle.sweep(g,white,0xffffff,[[s*.55,6.7,.94,.4],[s*1.32,7.91,.5,.63],
+        [s*1.58,9.1,0,.336],[s*2.05,10.56,-.96,0]]);
+      mantle.sweep(g,gold,0xffffff,[[0,-5,1,0],[s*1.36,0,1.48,.31],[s*2.83,4,1.01,.5],[s*4.78,6.74,-1,0]]);
+    }
+    mantle.finish();
     add(new THREE.OctahedronGeometry(1.2, 0), basic(0xfff0c0, 3), 0, 1, 2.2);
     add(new THREE.SphereGeometry(1.7, 14, 10), gold, 0, 7.4, 0);
     add(new THREE.BoxGeometry(2.6, 0.3, 0.2), basic(0xfff6d8, 3.2), 0, 7.6, 1.6);
@@ -145,11 +177,12 @@ class Seraph extends Boss {
     this.sun = glow(0xffe0a0, 28, 0.6); this.sun.position.set(0, 6, -2); g.add(this.sun);
     // three pairs of blade wings
     this.wings = [];
-    const feather = new THREE.OctahedronGeometry(1, 0); feather.scale(0.5, 0.12, 4.2); feather.translate(0, 0, 4.2);
+    const feather = profile([[0,0,0,.19],[0,.16,2.4,.64,.31],[.1,.48,5,.93,.398],
+      [.36,.59,7.51,.52,.24],[.88,.37,10.14,0]],6);
     this.featherMat = this.mat(std(0xf4ecd8, { roughness: 0.3, emissive: 0xffd890, side: THREE.DoubleSide })); this.featherMat.userData.ei = 0.35;
     for (let pr = 0; pr < 3; pr++) for (const s of [-1, 1]) {
       const w = new THREE.Group(); w.position.set(s * 1.4, 4.4 - pr * 2.6, -1); g.add(w);
-      for (let f = 0; f < 6; f++) { const m = new THREE.Mesh(feather, this.featherMat); m.rotation.y = s * (Math.PI / 2 - 0.2 + f * 0.16); m.rotation.x = -0.2 + f * 0.05 - pr * 0.25; m.scale.setScalar(1 - pr * 0.18); w.add(m); }
+      for (let f = 0; f < 6; f++) { const m = new THREE.Mesh(feather, this.featherMat); m.rotation.y = s * (Math.PI / 2 - 0.2 + f * 0.16); m.rotation.z = s*(.91-pr*.78-f*.099); m.rotation.order = 'ZYX'; m.scale.setScalar(1 - pr * 0.18); w.add(m); }
       w.userData = { s, pr }; this.wings.push(w);
     }
     for (let i = 0; i < 5; i++) { const r = add(new THREE.ConeGeometry(0.4, 9, 5), gold, (i - 2) * 0.8, -8, 0); r.rotation.x = Math.PI; }
@@ -218,12 +251,24 @@ class Warden extends Boss {
     this.coreMat = basic(0xfff0c0, 2.6); this.core = add(new THREE.IcosahedronGeometry(4, 2), this.coreMat, 0, 0, 0);
     this.coreGlow = glow(0xffd890, 64, 0.85); g.add(this.coreGlow);
     this.shell = new THREE.Group(); g.add(this.shell);
-    for (let i = 0; i < 12; i++) { const pl = add(new THREE.SphereGeometry(5.2, 6, 4, 0, 1.0, 0.4, 1.0), gold, 0, 0, 0, this.shell); pl.rotation.set(rand(0, TAU), (i / 12) * TAU, 0); }
+    // Interlocking gold ribs leave openings to see the core through.
+    const ribs = new Sculpt();
+    for (let i=0;i<16;i++) {
+      const a=TAU*i/16;
+      const ring = (r,y,w) => [Math.cos(a)*r,y,Math.sin(a)*r,w,w*.61];
+      ribs.sweep(this.shell,gold,0xffffff,[ring(.29,-5.15,.06),ring(3.6,-3.17,.76),
+        ring(4.63,0,.39),ring(3.7,3.08,.71),ring(.35,5.1,.071)]);
+    }
+    ribs.finish();
     this.rings = [0, 1, 2].map((i) => { const t = add(new THREE.TorusGeometry(8 + i * 2, 0.4, 6, 48), gold, 0, 0, 0); t.rotation.set(i * 1.0, i * 0.6, 0); return t; });
     this.petals = [];
-    for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU; const pv = new THREE.Group(); pv.rotation.y = a; g.add(pv); const p = add(new THREE.ConeGeometry(1.2, 10, 4), gold, 0, 0, 7, pv); p.rotation.x = Math.PI / 2; this.petals.push(pv); }
+    for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU; const pv = new THREE.Group(); pv.rotation.y = a; g.add(pv); const p = add(profile([[0,-4,0,.35],[0,-1,0,1.42,.8],[0,1.9,0,.93,.464],[0,6.4,0,0]],6), gold, 0, 0, 7, pv); p.rotation.x = Math.PI / 2; this.petals.push(pv); }
     this.eye = add(new THREE.SphereGeometry(1.6, 14, 10), new THREE.MeshStandardMaterial({ color: 0x050205, roughness: 0.1 }), 0, 0, 4); this.eye.scale.set(1, 1, 0.5);
     this.pupil = add(new THREE.SphereGeometry(0.6, 10, 8), basic(0xff3040, 3), 0, 0, 4.7);
+    this.pupil.scale.set(.51,1.62,.65);
+    this.eye.position.z = 4.56;
+    this.pupil.position.z = 5.27;
+    add(new THREE.TorusGeometry(1.63,.21,8,48),gold,0,0,4.61);
     g.position.copy(this.pos); game.scene.add(g); this.beamA = 0;
   }
   hitTest(p, rad) { return p.distanceTo(this.pos) < (this.phase === 3 ? 6 : 8) + rad; }

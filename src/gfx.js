@@ -4,6 +4,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { FXAAPass } from 'three/addons/postprocessing/FXAAPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 
 const GradeShader = {
@@ -18,7 +19,7 @@ const GradeShader = {
     float hash(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
     void main(){
       vec2 uv=vUv; vec2 c=uv-0.5; float d=dot(c,c);
-      float ca=(0.0009+uChroma*0.012)*(0.3+d*4.0);
+      float ca=(0.00028+uChroma*0.012)*(0.3+d*4.0);
       vec3 col; col.r=texture2D(tDiffuse,uv+c*ca).r; col.g=texture2D(tDiffuse,uv).g; col.b=texture2D(tDiffuse,uv-c*ca).b;
       if(uRadial>0.001){
         vec3 acc=col; float w=1.0;
@@ -36,7 +37,7 @@ const GradeShader = {
       col+=vec3(0.28,0.0,0.02)*uHurt*0.18;
       col+=vec3(0.5,0.0,0.03)*uLow*edge*(0.28+0.12*sin(uTime*6.0));
       float g=hash(uv*vec2(1731.0,1093.0)+fract(uTime)*57.0);
-      col+=(g-0.5)*0.05*uGrain;
+      col+=(g-0.5)*0.023*uGrain;
       col=mix(col,uFlashCol,clamp(uFlash,0.0,1.0));
       gl_FragColor=vec4(col,1.0);
     }`,
@@ -56,14 +57,15 @@ export function createGfx(canvas) {
   renderer.setClearColor(0x07040a, 1);
   const composer = new EffectComposer(renderer);
   const renderPass = new RenderPass(new THREE.Scene(), new THREE.PerspectiveCamera());
-  const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.62, 0.55, 0.88);
+  const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.245, 0.14, 0.93);
   const output = new OutputPass();
   const grade = new ShaderPass(GradeShader);
-  composer.addPass(renderPass); composer.addPass(bloom); composer.addPass(output); composer.addPass(grade);
+  const fxaa = new FXAAPass();
+  composer.addPass(renderPass); composer.addPass(bloom); composer.addPass(output); composer.addPass(fxaa); composer.addPass(grade);
   const gfx = {
     renderer, composer, bloom, grade, quality: 'med', Q: QUALITY.med, dprBase: Math.min(window.devicePixelRatio || 1, 2), w: 1, h: 1,
     u: grade.uniforms,
-    setQuality(q) { gfx.quality = q; gfx.Q = QUALITY[q]; bloom.enabled = gfx.Q.bloom; gfx.resize(); },
+    setQuality(q) { gfx.quality = q; gfx.Q = QUALITY[q]; bloom.enabled = gfx.Q.bloom; fxaa.enabled = q === 'high'; gfx.resize(); },
     resize() {
       const Q = gfx.Q; const w = window.innerWidth, h = window.innerHeight;
       const dpr = Math.max(0.5, Math.min(gfx.dprBase, Q.dpr * Math.max(1, gfx.dprBase * 0.6)));

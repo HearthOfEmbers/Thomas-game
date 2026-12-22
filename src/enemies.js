@@ -3,6 +3,7 @@
 // so an attack never looks like the thing that threw it.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { profile } from './sculpt.js';
 import { glowTex, ringTex } from './tex.js';
 import { ENEMY, TIERS } from './data.js';
 import { clamp, lerp, rand, TAU } from './util.js';
@@ -51,6 +52,15 @@ class Kit {
   build() { const keep = ['position', 'normal', 'color', 'emis']; for (const p of this.parts) for (const k of Object.keys(p.attributes)) if (!keep.includes(k)) p.deleteAttribute(k); const g = mergeGeometries(this.parts); g.computeBoundingSphere(); return g; }
 }
 const P = {
+  torso: profile([[0,.91,0,.301,.214],[0,1.18,0,.32,.22],[0,1.59,.03,.423,.256],[0,1.78,0,.461,.25],[0,1.961,0,.23,.202]]),
+  hood: profile([[0,1.76,0,.441,.35],[0,2.05,0,.326,.32],[0,2.36,-.013,.291,.273],[0,2.49,-.151,.17],[0,2.61,-.35,0]]),
+  cloak: profile([[0,.16,-.54,.63,.28],[0,.97,-.29,.443,.229],[0,1.77,-.16,.502,.193],[0,1.94,-.12,.258,.17]]),
+  helm: profile([[0,1.96,0,.205,.237],[0,2.17,0,.29,.284],[0,2.34,0,.312,.316],[0,2.49,0,.246],[0,2.604,-.062,.088]]),
+  pauldron: profile([[0,-.2,0,.24,.267],[0,-.132,0,.312,.319],[0,.08,0,.289,.31],[0,.22,0,.115,.138]]),
+  cuirass: profile([[0,1.06,.21,0],[0,1.51,.239,.354,.092],[0,1.806,.19,.398,.103],[0,1.91,.173,.19,.064]],6),
+  sleeve: profile([[0,.109,0,.115],[0,-.18,0,.146],[0,-.45,.037,.112],[0,-.737,.045,.085]]),
+  quill: profile([[0,0,.17,.04,.02],[0,0,-.16,.245,.104],[.05,0,-.738,.183,.06],[.18,0,-1.56,0]],6),
+
   box: new THREE.BoxGeometry(1, 1, 1), cyl: new THREE.CylinderGeometry(0.5, 0.5, 1, 8), cone: new THREE.ConeGeometry(0.5, 1, 8), sph: new THREE.SphereGeometry(0.5, 10, 8),
   cone4: new THREE.ConeGeometry(0.5, 1, 4), tor: new THREE.TorusGeometry(0.5, 0.06, 6, 20), ico: new THREE.IcosahedronGeometry(0.5, 1), oct: new THREE.OctahedronGeometry(0.5, 0), cap: new THREE.CapsuleGeometry(0.5, 1, 3, 8),
 };
@@ -64,17 +74,24 @@ function humanoid(K, T, opts = {}) {
   const robe = opts.robe;
   if (robe) K.add(P.cone, cloth, 0, 0, 0.85, 0, 0, 0, 0, 1.1, 1.7, 1.1);
   else { for (const s of [-1, 1]) { K.add(P.box, t >= 3 ? metal : 0x2a221c, 0, s * 0.19, 0.5, 0, 0, 0, 0, 0.26, 1.0, 0.3); K.add(P.box, t >= 3 ? trim : 0x1a1410, 0, s * 0.19, 0.06, 0.06, 0, 0, 0, 0.3, 0.14, 0.42); } }
-  K.add(P.box, t >= 3 ? metal : cloth, e * 0.3, 0, 1.45, 0, 0, 0, 0, 0.78, 0.95, 0.46);
+  K.add(P.torso, t >= 3 ? metal : cloth, e * .3);
+  if (t >= 3) {
+    K.add(P.cuirass, metal, e*.2);
+    K.add(P.oct, trim, .36, 0,1.56,.343,0,0,0,.216,.482,.093);
+  }
   if (t >= 2) K.add(P.box, t >= 3 ? cloth : 0x4a3420, 0, 0, 1.3, 0.24, 0, 0, 0, 0.5, 1.05, 0.04); // tabard / jerkin
   if (t >= 4) K.add(P.box, trim, 0.7, 0, 1.3, 0.27, 0, 0, 0, 0.12, 0.9, 0.02); // glowing sigil stripe
   K.add(P.box, t >= 2 ? 0x3a2a1a : 0x2a2018, 0, 0, 1.0, 0, 0, 0, 0, 0.8, 0.12, 0.5); // belt
-  if (t >= 3) for (const s of [-1, 1]) K.add(P.sph, metal, e * 0.2, s * 0.5, 1.85, 0, 0, 0, s * 0.3, 0.5, 0.36, 0.5);
-  if (t >= 4) K.add(P.box, cloth, 0, 0, 1.25, -0.28, 0.12, 0, 0, 0.9, 1.6, 0.05); // cape
+  if (t >= 3) for (const s of [-1, 1]) {
+    K.add(P.pauldron, metal, e*.2, s*.497,1.811,0,0,0,-s*.32);
+    K.add(P.tor, trim, e, s*.541,1.69,0,Math.PI/2,0,0,.618,.64,.49);
+  }
+  if (t >= 4) K.add(P.cloak, cloth);
   // head + helm
   K.add(P.sph, skin, 0, 0, 2.18, 0, 0, 0, 0, 0.46);
-  if (t === 1) K.add(P.cone, 0x3a2e22, 0, 0, 2.42, 0, 0, 0, 0, 0.5, 0.25, 0.5); // hood
+  if (t === 1) K.add(P.hood, cloth).add(P.sph,0x27171a,0,0,2.136,.216,0,0,0,.442,.437,.302);
   if (t === 2) K.add(P.sph, metal, 0, 0, 2.28, 0, 0, 0, 0, 0.52, 0.32, 0.52); // iron cap
-  if (t >= 3) { K.add(P.cyl, metal, e * 0.3, 0, 2.24, 0, 0, 0, 0, 0.52, 0.56, 0.52); K.add(P.box, T.glow, t >= 4 ? 1.6 : 0.8, 0, 2.24, 0.25, 0, 0, 0, 0.36, 0.06, 0.04); }
+  if (t >= 3) { K.add(P.helm, metal, e * 0.3).add(P.oct,trim,e,0,2.32,.309,0,0,0,.079,.553,.083); K.add(P.box, T.glow, t >= 4 ? 1.6 : 0.8, 0, 2.24, 0.297, 0, 0, 0, 0.36, 0.06, 0.04); }
   if (t === 3) K.add(P.cone, 0xb01828, 0, 0, 2.7, -0.05, -0.3, 0, 0, 0.18, 0.5, 0.18); // plume
   if (t >= 4) for (const s of [-1, 1]) K.add(P.cone4, trim, 0.6, s * 0.3, 2.6, -0.05, 0, 0, -s * 0.7, 0.14, 0.5, 0.05); // wings on helm
   if (t >= 4) K.add(P.cyl, T.glow, 0.9, 0, 2.3, -0.3, Math.PI / 2, 0, 0, 0.9, 0.04, 0.9); // sun disk
@@ -88,8 +105,8 @@ function bodyGeo(type, tier) {
       case 'villager': {
         const c = [0x3a2e28, 0x2a3038, 0x40302a, 0x30283a][tier % 4];
         for (const s of [-1, 1]) K.add(P.box, 0x221a14, 0, s * 0.18, 0.45, 0, 0, 0, 0, 0.24, 0.9, 0.26);
-        K.add(P.cyl, c, 0, 0, 1.3, 0, 0, 0, 0, 0.7, 1.0, 0.5); K.add(P.sph, 0x9a7a62, 0, 0, 2.0, 0, 0, 0, 0, 0.44);
-        K.add(P.cone, 0x2a2018, 0, 0, 2.25, 0, 0, 0, 0, 0.5, 0.2, 0.5);
+        K.add(P.cloak,c).add(P.torso,c).add(P.hood,0x584437);
+        K.add(P.sph,0x20161a,0,0,2.125,.21,0,0,0,.417,.453,.305);
         break;
       }
       case 'priest': humanoid(K, T, { robe: true }); break;
@@ -151,7 +168,7 @@ function bodyGeo(type, tier) {
 function armGeo(type, tier) {
   return geoFor('arm|' + type + '|' + tier, () => {
     const T = TIERS[tier - 1], K = new Kit(), t = T.id, wood = 0x4a3020;
-    K.add(P.box, t >= 3 ? T.metal : T.cloth, 0, 0, -0.35, 0, 0, 0, 0, 0.2, 0.75, 0.22);
+    K.add(P.sleeve, t >= 3 ? T.metal : T.cloth);
     switch (type) {
       case 'villager': K.add(P.cyl, wood, 0, 0, -0.75, 0.2, 0, 0, 0, 0.06, 0.6, 0.06).add(P.sph, 0xffb050, 2.2, 0, -1.05, 0.25, 0, 0, 0, 0.3); break;
       case 'spear': K.add(P.cyl, wood, 0, 0, -0.7, 0, Math.PI / 2, 0, 0, 0.08, 3.2, 0.08).add(P.cone, t >= 3 ? 0xd0d0d8 : 0x8a8a8a, t >= 4 ? 1.0 : 0, 0, -0.7, 1.8, Math.PI / 2, 0, 0, 0.18, 0.5, 0.18); break;
@@ -160,7 +177,14 @@ function armGeo(type, tier) {
       case 'priest': K.add(P.cyl, 0xc8b070, 0.2, 0, -0.4, 0.2, 0, 0, 0, 0.06, 2.4, 0.06).add(P.tor, T.glow, 1.8, 0, 0.85, 0.2, 0, 0, 0, 0.6).add(P.sph, 0xfff0c0, 2.2, 0, 0.85, 0.2, 0, 0, 0, 0.22); break;
       case 'ballista': K.parts.length = 0; K.add(P.box, wood, 0, 0, 0, 0, 0, 0, 0, 0.4, 0.4, 3.2).add(P.box, 0x2a1a10, 0, 0, 0, 1.2, 0, 0, 0, 3.6, 0.2, 0.2).add(P.cone, 0x9a9aa4, 0, 0, 0, 2.0, Math.PI / 2, 0, 0, 0.35, 0.8, 0.35); break;
       case 'tower': K.parts.length = 0; K.add(P.sph, 0xffe7a0, 1.8, 0, 0, 0, 0, 0, 0, 3.2).add(P.tor, 0x5a5048, 0, 0, 0, 0, 0, 0, 0, 4.2); break;
-      case 'hawk': K.parts.length = 0; K.add(P.box, t >= 4 ? 0xfff0d0 : 0x5a4230, t >= 4 ? 0.6 : 0, 1.6, 0, 0, 0, 0, 0, 3.2, 0.06, 1.2).add(P.box, t >= 4 ? 0xfff0d0 : 0x4a3424, t >= 4 ? 0.6 : 0, 3.4, 0, -0.3, 0, 0.3, 0, 1.4, 0.05, 0.9); break;
+      case 'hawk':
+        K.parts.length = 0;
+        for (let i=0;i<9;i++) {
+          const u=i/8;
+          K.add(P.quill,t>=4 ? T.trim : i%2 ? 0x705035 : 0x48352a,t>=4 ? .4 : 0,
+            i*.4,Math.sin(u*3.14)*.28,.25,0,-u*1.12,0,1.3,1,1+u*.33);
+        }
+        break;
       default: break;
     }
     return K.build();

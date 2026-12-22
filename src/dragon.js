@@ -1,7 +1,9 @@
 // Procedural dragon. A lofted, animated body (tail + torso + neck) with real wing membranes, a sculpted head,
 // and growth: Hatchling -> Whelp -> Drake -> Wyrm -> Tyrant. Every in-run upgrade adds something you can see.
 import * as THREE from 'three';
-import { hideTextures, membraneTex, glowTex } from './tex.js';
+import { Sculpt, tint, profile } from './sculpt.js';
+import { buildWings } from './wings.js';
+import { hideTextures, glowTex } from './tex.js';
 import { PALETTES, bloodlineById } from './data.js';
 import { clamp, lerp, smooth } from './util.js';
 
@@ -23,18 +25,6 @@ export function addRim(mat, color, strength = 1, power = 3) {
   };
   mat.customProgramCacheKey = () => 'rim' + power;
   return mat;
-}
-
-// Tapered tube along a curve (horns, claws, spikes).
-function taperTube(points, r0, r1, segs = 10, radial = 6) {
-  const curve = new THREE.CatmullRomCurve3(points);
-  const g = new THREE.TubeGeometry(curve, segs, 1, radial, false);
-  const p = g.attributes.position, c = new V3(), v = new V3();
-  for (let i = 0; i <= segs; i++) {
-    curve.getPointAt(i / segs, c); const r = lerp(r0, r1, Math.pow(i / segs, 0.9));
-    for (let j = 0; j <= radial; j++) { const k = i * (radial + 1) + j; v.fromBufferAttribute(p, k).sub(c).multiplyScalar(r).add(c); p.setXYZ(k, v.x, v.y, v.z); }
-  }
-  g.computeVertexNormals(); return g;
 }
 
 // A dynamic lofted tube: rings of vertices around a moving spine.
@@ -91,20 +81,18 @@ export class Dragon {
     const hide = hideTextures();
     const glow = new THREE.Color(this.bl.color);
     this.glowCol = glow; this.hotCol = new THREE.Color(this.bl.hot);
-    this.skinMat = addRim(new THREE.MeshStandardMaterial({ map: hide.map, normalMap: hide.normal, normalScale: new THREE.Vector2(1.1, 1.1), vertexColors: true, roughness: 0.5, metalness: 0.15, emissive: glow, emissiveMap: hide.veins, emissiveIntensity: 0 }), glow, 0.55, 2.6);
+    this.skinMat = addRim(new THREE.MeshStandardMaterial({ map: hide.map, normalMap: hide.normal, normalScale: new THREE.Vector2(1.1, 1.1), vertexColors: true, roughness: 0.5, metalness: 0.15, emissive: glow, emissiveMap: hide.veins, emissiveIntensity: 0 }), glow, 0.34, 2.6);
     this.hornMat = addRim(new THREE.MeshStandardMaterial({ color: this.pal.horn, roughness: 0.45, metalness: 0.05, emissive: glow, emissiveIntensity: 0 }), glow, 0.25);
     this.toothMat = new THREE.MeshStandardMaterial({ color: 0xf0e6d0, roughness: 0.35 });
     this.crystalMat = new THREE.MeshStandardMaterial({ color: 0xbff4ff, roughness: 0.1, metalness: 0.2, emissive: 0x7fe0ff, emissiveIntensity: 1.6 });
-    this.eyeMat = new THREE.MeshBasicMaterial({ color: this.hotCol.clone().multiplyScalar(2.2) });
-    this.memMat = addRim(new THREE.MeshStandardMaterial({ map: membraneTex(), color: new THREE.Color(this.pal.skin).lerp(new THREE.Color(this.pal.belly), 0.45).multiplyScalar(1.5), side: THREE.DoubleSide, roughness: 0.7, emissive: glow, emissiveIntensity: 0.05 }), glow, 0.4, 2);
-    this.boneMat = addRim(new THREE.MeshStandardMaterial({ color: new THREE.Color(this.pal.skin).lerp(new THREE.Color(this.pal.belly), 0.3).multiplyScalar(1.4), roughness: 0.55, map: hide.map }), glow, 0.45);
+    this.hideMat = addRim(new THREE.MeshStandardMaterial({vertexColors:true, roughness:.38, metalness:.16}),glow,.3);
+    this.veinMat = new THREE.MeshBasicMaterial({vertexColors:true});
     this.plateMat = addRim(new THREE.MeshStandardMaterial({ color: 0x46464e, roughness: 0.38, metalness: 0.8, emissive: glow, emissiveIntensity: 0 }), glow, 0.2);
     this.spineMat = addRim(new THREE.MeshStandardMaterial({ color: this.pal.horn, roughness: 0.5, emissive: glow, emissiveIntensity: 0 }), glow, 0.3);
     this.gemMat = new THREE.MeshStandardMaterial({ color: 0xffd25a, metalness: 0.9, roughness: 0.2, emissive: 0xffa020, emissiveIntensity: 0.9 });
     this.edgeMat = new THREE.MeshBasicMaterial({ color: glow.clone().multiplyScalar(2.5), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
     this.frillMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(this.pal.skin).multiplyScalar(1.6), emissive: glow, emissiveIntensity: 0.6, side: THREE.DoubleSide, roughness: 0.6 });
     this.skinC = new THREE.Color(this.pal.skin); this.bellyC = new THREE.Color(this.pal.belly);
-    this.skinMat2 = addRim(new THREE.MeshStandardMaterial({ color: this.skinC.clone().multiplyScalar(1.3), roughness: 0.6, map: hide.map }), glow, 0.4);
 
     // main body chain
     this.N = NT + NB + NN;
@@ -112,63 +100,65 @@ export class Dragon {
     for (let i = 0; i < this.N; i++) this.C.push(new V3());
     this.loft = new Loft(this.N, 14, this.skinMat); this.body.add(this.loft.mesh);
     // spines + plates (instanced, re-posed every frame)
-    const sg = new THREE.ConeGeometry(0.5, 1, 5); sg.translate(0, 0.5, 0);
+    const sg = new THREE.ConeGeometry(0.5, 1, 7, 4);
+    const points = sg.attributes.position;
+    for (let i = 0; i < points.count; i++) {
+      const h = points.getY(i) + .5;
+      points.setXYZ(i, points.getX(i), h, points.getZ(i) - .66*h*h);
+    }
+    sg.computeVertexNormals();
     this.spines = new THREE.InstancedMesh(sg, this.spineMat, 40); this.spines.frustumCulled = false; this.spines.castShadow = true; this.body.add(this.spines);
     const pg = new THREE.SphereGeometry(1, 10, 4, 0, Math.PI * 2, 0, 1.0); pg.scale(1, 0.45, 1);
     this.plates = new THREE.InstancedMesh(pg, this.plateMat, 24); this.plates.frustumCulled = false; this.plates.count = 0; this.body.add(this.plates);
+    // Ridged scales ride on the moving neck, rib cage and tail in one draw.
+    const scale = profile([[0,0,.57,.24,.09,.31],[0,.06,.12,.63,.25,.87],
+      [0,.18,-.27,.49,.19,1.32],[0,.32,-.89,0]],8,tint(this.pal.plate,3.6));
+    this.scutes = new THREE.InstancedMesh(scale, this.hideMat, this.N * 2);
+    this.scutes.frustumCulled = false;
+    this.scutes.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.body.add(this.scutes);
     // glows
     const gs = (col, o) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: col, transparent: true, opacity: o, depthWrite: false, blending: THREE.AdditiveBlending })); return s; };
     this.chestGlow = gs(glow, 0); this.chestGlow.position.set(0, -0.35, 1.1); this.body.add(this.chestGlow);
     this.throatGlow = gs(glow, 0); this.body.add(this.throatGlow);
     this.auraGlow = gs(glow, 0); this.auraGlow.scale.setScalar(9); this.body.add(this.auraGlow);
-    this.buildWings(); this.buildLegs();
+    const sculpt = new Sculpt();
+    this.poseWings = buildWings(this, sculpt);
+    this.buildLegs(sculpt);
+    sculpt.finish(!this.preview);
     this.tailTip = new THREE.Group(); this.body.add(this.tailTip);
     this.hydraLofts = [];
     this.setGrowth(0, {});
   }
 
-  // ---------- wings ----------
-  buildWings() {
-    const boneGeo = (r0, r1) => { const g = new THREE.CylinderGeometry(r1, r0, 1, 6); g.rotateZ(-Math.PI / 2); g.translate(0.5, 0, 0); return g; };
-    this.wings = [-1, 1].map((side) => {
-      const W = { side };
-      W.base = new THREE.Group(); W.base.position.set(0.42 * side, 0.45, 0.8); if (side < 0) W.base.rotation.y = Math.PI; this.body.add(W.base);
-      W.sh = new THREE.Object3D(); W.base.add(W.sh);
-      W.hum = new THREE.Mesh(boneGeo(0.16, 0.11), this.boneMat); W.sh.add(W.hum);
-      W.el = new THREE.Object3D(); W.sh.add(W.el);
-      W.fore = new THREE.Mesh(boneGeo(0.11, 0.08), this.boneMat); W.el.add(W.fore);
-      W.wr = new THREE.Object3D(); W.el.add(W.wr);
-      W.thumb = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.4, 5), this.hornMat); W.thumb.rotation.z = -1.2; W.thumb.position.set(0.05, 0.12, 0.05); W.wr.add(W.thumb);
-      W.fingers = [0, 1, 2].map(() => { const f = new THREE.Object3D(); W.wr.add(f); const m = new THREE.Mesh(boneGeo(0.07, 0.025), this.boneMat); f.add(m); const tip = new THREE.Object3D(); f.add(tip); const mid = new THREE.Object3D(); f.add(mid); return { f, m, tip, mid }; });
-      // membrane: 11 verts, 9 tris (fan from wrist)
-      const g = new THREE.BufferGeometry(); W.mp = new Float32Array(11 * 3);
-      g.setAttribute('position', new THREE.BufferAttribute(W.mp, 3).setUsage(THREE.DynamicDrawUsage));
-      g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array([0.3, 0.15, 1, 0.05, 0.85, 0.42, 0.95, 0.62, 0.72, 0.75, 0.78, 0.98, 0.5, 0.9, 0.18, 1, 0.05, 0.62, 0.15, 0.2, 0, 0.1]), 2));
-      g.setIndex([0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 5, 0, 5, 6, 0, 6, 7, 0, 7, 8, 0, 8, 9, 9, 8, 10]);
-      W.mem = new THREE.Mesh(g, this.memMat); W.mem.frustumCulled = false; W.mem.castShadow = true; this.body.add(W.mem);
-      // glowing trailing edge ribbon (Vast Wings / Tyrant)
-      const eg = new THREE.BufferGeometry(); W.ep = new Float32Array(7 * 2 * 3);
-      eg.setAttribute('position', new THREE.BufferAttribute(W.ep, 3).setUsage(THREE.DynamicDrawUsage));
-      const ei = []; for (let k = 0; k < 6; k++) { const a = k * 2; ei.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } eg.setIndex(ei);
-      W.edge = new THREE.Mesh(eg, this.edgeMat); W.edge.frustumCulled = false; this.body.add(W.edge);
-      W.pts = Array.from({ length: 11 }, () => new V3());
-      return W;
-    });
-  }
-
-  buildLegs() {
-    const limb = (r0, r1, len) => { const g = new THREE.CapsuleGeometry((r0 + r1) / 2, len, 3, 6); g.translate(0, -len / 2, 0); return g; };
+  buildLegs(sculpt) {
     this.legs = [];
-    [[1, 1.0, 0.13, 0.42], [-1, 1.0, 0.13, 0.42], [1, -1.15, 0.2, 0.5], [-1, -1.15, 0.2, 0.5]].forEach(([side, z, r, len], i) => {
-      const hip = new THREE.Group(); hip.position.set(0.38 * side, -0.32, z); this.body.add(hip);
-      const up = new THREE.Mesh(limb(r, r * 0.8, len), this.skinMat2); hip.add(up);
-      const knee = new THREE.Group(); knee.position.y = -len - r * 0.4; hip.add(knee);
-      const lo = new THREE.Mesh(limb(r * 0.75, r * 0.55, len * 0.85), this.skinMat2); knee.add(lo);
-      const foot = new THREE.Group(); foot.position.y = -len * 0.85 - r * 0.3; knee.add(foot);
+    for (const front of [true,false]) for (const side of [-1,1]) {
+      const hip = new THREE.Group(), knee = new THREE.Group(), foot = new THREE.Group();
+      hip.position.set(.4 * side, -.23, front ? 1 : -1.12);
+      hip.scale.x = side;
+      knee.position.set(.168,front ? -.53 : -.65,.023);
+      foot.position.set(.015,front ? -.44 : -.53,.05);
+      this.body.add(hip); hip.add(knee); knee.add(foot);
+      const r = front ? .23 : .296;
+      const plate = tint(this.pal.plate,2.55), skin = tint(this.pal.skin,2.1);
+      const carve = (g,col,rings) => sculpt.sweep(g,this.hideMat,col,rings);
+      carve(hip,skin,[[-.093,.198,0,r],[.033,-.058,0,r*1.2],[.124,-.278,0,r],[.168,knee.position.y,.02,.146]]);
+      carve(hip,plate,[[.086,.14,.13,r*.62],[.151,.018,0,r,r*1.19],[.235,-.151,-.181,r*.76],[.33,-.249,-.529,0]]);
+      carve(knee,plate,[[0,.12,0,.121],[0,-.082,0,.18,.164],[.022,-.265,.024,.137],[.012,foot.position.y,.056,.089]]);
+      carve(knee,this.pal.horn,[[.063,-.21,-.04,.056],[.113,-.081,-.117,.077],[.143,.051,-.353,0]]);
+      carve(foot,skin,[[0,0,-.099,.089],[0,-.041,.064,.175,.109],[0,-.083,.18,.156,.084]]);
       const claws = [];
-      for (let k = -1; k <= 1; k++) { const c = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.28, 5), this.hornMat); c.position.set(k * 0.07, -0.02, 0.1); c.rotation.x = 1.9; foot.add(c); claws.push(c); }
-      this.legs.push({ hip, knee, foot, claws, front: i < 2, side });
-    });
+      for (let i = -1; i <= 1; i++) {
+        const toe = new THREE.Group();
+        toe.position.set(i*.102,-.066,.124);
+        toe.rotation.y = i*.29;
+        foot.add(toe);
+        sculpt.sweep(toe,this.hornMat,0xffffff,[[0,0,0,.057],[0,-.016,.105,.056],[0,-.069,.181,.038],[0,-.181,.248,0]],7);
+        claws.push(toe);
+      }
+      this.legs.push({ hip, knee, foot, claws, front, side });
+    }
   }
 
   // ---------- growth / upgrades ----------
@@ -191,6 +181,10 @@ export class Dragon {
       if (i > 0) { const lf = new Loft(7, 10, this.skinMat); this.body.add(lf.mesh); lf.C = Array.from({ length: 7 }, () => new V3()); lf.rx = new Float32Array(7); lf.ry = new Float32Array(7); lf.yo = new Float32Array(7); lf.side = i === 1 ? 1 : -1; this.hydraLofts.push(lf); }
     }
     // tail tip: spade, or a spiked mace with the Mace Tail upgrade
+    this.tailTip.traverse(o => {
+      if (o.isMesh) o.geometry.dispose();
+      if (o.isSprite) o.material.dispose();
+    });
     this.tailTip.clear();
     const tl = L.tail || 0;
     if (tl > 0) {
@@ -200,12 +194,17 @@ export class Dragon {
       for (let k = 0; k < pa.count; k += 3) { const m = new THREE.Mesh(sp, this.hornMat); _a.fromBufferAttribute(pa, k).normalize(); m.quaternion.setFromUnitVectors(UP, _a); this.tailTip.add(m); }
       if (tl >= 3) { const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: this.glowCol, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false })); gl.scale.setScalar(r * 5); this.tailTip.add(gl); }
     } else {
-      const sp = new THREE.OctahedronGeometry(0.32, 0); sp.scale(0.9, 0.22, 1.3); const m = new THREE.Mesh(sp, this.skinMat2); m.position.z = -0.2; this.tailTip.add(m);
+      const tail = new Sculpt();
+      tail.sweep(this.tailTip,this.hideMat,tint(this.pal.plate,2),[[0,0,.128,.056],[0,0,-.15,.339,.107],[0,.03,-.474,.189,.086],[0,.14,-.96,0]]);
+      for (const s of [-1,1]) tail.sweep(this.tailTip,this.hideMat,this.pal.horn,
+        [[0,0,.084,.025],[s*.296,0,-.139,.054],[s*.169,.031,-.492,.032],[0,.14,-.96,0]],6);
+      tail.sweep(this.tailTip,this.veinMat,this.glowCol,[[0,.08,0,0],[0,.111,-.191,.061],[0,.133,-.799,0]]);
+      tail.finish();
     }
     // claws grow
-    const cl = L.claws || 0, cs = 1 + si * 0.15 + cl * 0.3;
+    const cl = L.claws || 0, cs = 1 + si * 0.061 + cl * 0.14;
     for (const lg of this.legs) for (const c of lg.claws) c.scale.set(cs, cs * (1 + cl * 0.15), cs);
-    this.hornMat.emissiveIntensity = cl >= 2 || (L.horns || 0) >= 5 ? 0.9 : 0;
+    this.hornMat.emissiveIntensity = cl >= 2 ? .42 : 0;
   }
 
   buildHead(si, L, sc) {
@@ -214,60 +213,92 @@ export class Dragon {
     const disp = [];
     const keep = (g) => { disp.push(g); return g; };
     const add = (geo, mat, parent = head) => { const m = new THREE.Mesh(keep(geo), mat); m.castShadow = true; parent.add(m); return m; };
-    // skull loft (static)
-    const sk = 1 - 0.28 * juv, cr = 1 + 0.28 * juv;
-    const prof = [[-0.36, 0.3, 0.3, 0.04], [-0.12, 0.42 * cr, 0.4 * cr, 0.1], [0.2 * sk, 0.4, 0.33, 0.07], [0.5 * sk, 0.29, 0.23, 0.0], [0.82 * sk, 0.23, 0.17, -0.03], [1.04 * sk, 0.19, 0.14, -0.04], [1.16 * sk, 0.07, 0.06, -0.05]];
-    const skull = new Loft(prof.length, 12, this.skinMat), C = prof.map((p) => new V3(0, 0, p[0]));
-    skull.update(C, prof.map((p) => p[1]), prof.map((p) => p[2]), prof.map((p) => p[3]), this.skinC, this.bellyC, 1.5);
-    skull.mesh.frustumCulled = true; head.add(skull.mesh); disp.push(skull.geo);
-    // jaw (hinged)
-    const jaw = new THREE.Group(); jaw.position.set(0, -0.1, -0.12); head.add(jaw);
-    const jp = [[0, 0.3, 0.1, -0.02], [0.35 * sk, 0.26, 0.09, -0.04], [0.75 * sk, 0.19, 0.07, -0.04], [1.05 * sk, 0.12, 0.05, -0.03], [1.12 * sk, 0.04, 0.03, -0.03]];
-    const jl = new Loft(jp.length, 10, this.skinMat), JC = jp.map((p) => new V3(0, -0.06, p[0]));
-    jl.update(JC, jp.map((p) => p[1]), jp.map((p) => p[2]), jp.map((p) => p[3]), this.bellyC, this.bellyC, 1.5);
-    jaw.add(jl.mesh); disp.push(jl.geo);
-    // teeth
-    const tMat = L.glass ? this.crystalMat : this.toothMat;
-    const nT = 3 + si, tg = keep(new THREE.ConeGeometry(0.03 + si * 0.004, 0.12 + si * 0.025 + (L.glass ? 0.06 : 0), 4));
-    for (let k = 0; k < nT; k++) for (const s of [-1, 1]) {
-      const z = 0.35 * sk + (k / Math.max(1, nT - 1)) * 0.65 * sk, rr = lerp(0.28, 0.17, k / nT);
-      const t1 = new THREE.Mesh(tg, tMat); t1.position.set(s * rr * 0.85, -0.08, z); t1.rotation.x = Math.PI; head.add(t1);
-      const t2 = new THREE.Mesh(tg, tMat); t2.position.set(s * rr * 0.72, 0.0, z - 0.06); jaw.add(t2);
-    }
-    if (L.glass) { const fg = keep(new THREE.ConeGeometry(0.06, 0.4, 5)); for (const s of [-1, 1]) { const f = new THREE.Mesh(fg, this.crystalMat); f.position.set(s * 0.17, -0.2, 0.95 * sk); f.rotation.x = Math.PI; head.add(f); } }
-    // eyes + brows
-    const eyeR = 0.075 + juv * 0.05, eg = keep(new THREE.SphereGeometry(eyeR, 10, 8)), el = L.eyes || 0;
-    const eyes = [];
-    for (const s of [-1, 1]) {
-      const e = new THREE.Mesh(eg, this.eyeMat); e.position.set(s * 0.29 * (1 + juv * 0.1), 0.14, 0.18 * sk); e.scale.set(1, 0.75, 1.25); head.add(e);
-      const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: this.hotCol, transparent: true, opacity: 0.55 + el * 0.12, blending: THREE.AdditiveBlending, depthWrite: false }));
-      gl.scale.setScalar(0.5 + si * 0.08 + el * 0.25); gl.position.copy(e.position); head.add(gl); eyes.push(gl);
-      const brow = add(new THREE.BoxGeometry(0.18, 0.05, 0.3), this.skinMat2); brow.position.set(s * 0.27, 0.24, 0.16 * sk); brow.rotation.set(-0.2, s * 0.35, s * -0.35);
-    }
-    // horns: stage sets the base set, Warhorns lengthens and multiplies them
-    const hl = L.horns || 0, lm = (1 + hl * 0.16) * (1 + 0.1 * juv);
-    const horn = (base, dir1, dir2, len, r0) => {
-      const p0 = new V3(...base), p1 = p0.clone().add(new V3(...dir1).multiplyScalar(len * 0.5)), p2 = p1.clone().add(new V3(...dir2).multiplyScalar(len * 0.5));
-      const m = add(taperTube([p0, p1, p2], r0, 0.008, 8, 6), this.hornMat); return { m, p0 };
-    };
-    const mainLen = [0.22, 0.55, 0.95, 1.3, 1.65][si] * lm, mr = [0.06, 0.08, 0.1, 0.12, 0.14][si] * (1 + hl * 0.06);
-    const hornBases = [];
-    for (const s of [-1, 1]) {
-      if (si >= 3) { // ram curl
-        const p0 = new V3(s * 0.24, 0.28, -0.16), pts = [p0];
-        for (let k = 1; k <= 6; k++) { const a = k / 6 * 3.6; pts.push(new V3(s * (0.24 + 0.18 * k / 6 * mainLen), 0.28 + Math.sin(a) * 0.32 * mainLen, -0.16 - (1 - Math.cos(a)) * 0.3 * mainLen + k * 0.02)); }
-        add(taperTube(pts, mr, 0.01, 14, 7), this.hornMat);
-        const st = horn([s * 0.2, 0.34, -0.22], [s * 0.15, 0.7, -0.7], [s * 0.05, 0.3, -0.95], mainLen * 0.95, mr * 0.8);
-        hornBases.push(st.p0);
-      } else {
-        const h = horn([s * 0.22, 0.3, -0.16], [s * 0.25, 0.55, -0.8], [s * 0.1, 0.15, -1.0], mainLen, mr); hornBases.push(h.p0);
+    // Skull and muzzle. Broad brows protect the hatchling's eyes. As the
+    // snout grows, the cheek plates and the crown sweep further back.
+    const sk = 1 - .24*juv, cr = 1 + .19*juv;
+    const sculpt = new Sculpt();
+    const shell = (color, rings, n = 10, group = head) => sculpt.sweep(group, this.hideMat, color, rings, n);
+    const lit = (color, rings) => sculpt.sweep(head, this.veinMat, color, rings, 8);
+    const plate = tint(this.pal.plate, 2.7), hide = tint(this.pal.skin, 2.2);
+    const hornColor = this.pal.horn, gold = 0xc78e4d, dark = 0x0d080d;
+    shell(hide, [[0,.05,-.53,.19],[0,.06,-.32,.39*cr,.34*cr],[0,.1,-.06,.46*cr,.42*cr],
+      [0,.04,.29*sk,.421,.32],[0,-.015,.55*sk,.305,.199],[0,-.025,.91*sk,.27,.155],
+      [0,-.019,1.095*sk,.25,.173],[0,-.075,1.209*sk,.145,.107]],16);
+    const jaw = new THREE.Group();
+    jaw.position.set(0,-.09,-.12);
+    head.add(jaw);
+    shell(this.pal.belly, [[0,-.02,0,.29,.15],[0,-.106,.43*sk,.35,.121],
+      [0,-.147,.91*sk,.239,.082],[0,-.15,1.197*sk,.21,.072],[0,-.12,1.309*sk,.104,.052]],12,jaw);
+    shell(dark, [[0,-.084,.2,.28,.076],[0,-.086,.8*sk,.255,.04],[0,-.092,1.246*sk,.145,.032]],10,jaw);
+    const eyes = [], hornBases = [], hl = L.horns || 0, el = L.eyes || 0;
+    const reach = (.53 + si*.22) * (1+hl*.122);
+    const browHeight = .31 + juv*.078;
+    for (const s of [-1,1]) {
+      const x = .357 + juv*.061;
+      shell(plate, [[s*.21,.02,-.46,.14],[s*x,.04,-.214,.207,.244],[s*x,-.017,.178*sk,.141,.151],
+        [s*.305,-.098,.494*sk,.085,.08],[s*.24,-.143,.82*sk,0]]);
+      shell(dark, [[s*x,.162,-.112,.127],[s*(x+.024),.163,.118*sk,.142,.16],
+        [s*.369,.119,.33*sk,.099,.105],[s*.24,.08,.493*sk,0]]);
+      // Hot almond-shaped iris set into the shadowed socket, with a dark slit.
+      lit(tint(this.bl.hot,1.8), [[s*(x+.156),.237,.025,0],[s*(x+.148),.183,.132*sk,.049,.071+juv*.024],
+        [s*.435,.137,.293*sk,.055,.054+juv*.028],[s*.308,.11,.445*sk,0]]);
+      shell(dark, [[s*(x+.171),.257,.175*sk,0],[s*(x+.173),.168,.182*sk,.023,.023],
+        [s*(x+.157),.081,.193*sk,0]],6);
+      const gl = new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex(), color:this.glowCol,
+        transparent:true, opacity:.24+el*.095, depthWrite:false, blending:THREE.AdditiveBlending}));
+      gl.scale.setScalar(.46+el*.21);
+      gl.position.set(s*(x+.161),.168,.191*sk);
+      head.add(gl); eyes.push(gl); disp.push(gl.material);
+      shell(plate, [[s*.246,.19,.527*sk,0],[s*.374,.251,.301*sk,.123,.068],
+        [s*x,browHeight,.038,.195,.114],[s*(x+.05),browHeight+.054,-.239,.151,.132],
+        [s*(x+.28),browHeight+.12,-.56,0]]);
+      // Flaring nostril, tooth row and a curved saber fang.
+      shell(plate, [[s*.11,.032,.734*sk,.055],[s*.161,.063,.997*sk,.132,.1],[s*.146,.028,1.185*sk,.087,.071]]);
+      shell(dark, [[s*.181,.13,1.003*sk,.027],[s*.21,.116,1.088*sk,.055,.038],[s*.18,.07,1.18*sk,0]]);
+      for (let i = 0; i < 4+si; i++) {
+        const t = i/(3+si), z = (.4+t*.69)*sk, x = s*(.325-t*.107);
+        const len = (i === 1 || t === 1 ? .224 : .132) + (L.glass ? .095 : 0);
+        sculpt.sweep(head,L.glass ? this.crystalMat : this.toothMat,0xffffff,
+          [[x,-.104,z,.043],[x,-.186,z,.034],[x*.92,-.126-len,z-.039,0]],6);
       }
-      if (si >= 2) horn([s * 0.3, -0.06, -0.24], [s * 0.6, -0.1, -0.8], [s * 0.4, 0.1, -0.9], 0.35 * lm + si * 0.05, 0.04);
-      if (si >= 3 || hl >= 2) horn([s * 0.22, 0.25, 0.2], [s * 0.2, 0.8, 0.2], [s * 0.1, 0.9, -0.4], 0.28 * lm, 0.035);
-      if (hl >= 4) horn([s * 0.1, 0.36, -0.3], [s * 0.1, 0.9, -0.5], [s * 0.05, 0.3, -1], mainLen * 0.75, mr * 0.7);
+      // Fan of ridged cheek scales, with gilt leading edges.
+      for (let i = 0; i < 2+Math.floor(si*.5); i++) {
+        const y = .054-i*.114, end = -.59 - .089*si + i*.064;
+        shell(plate, [[s*.36,y,.21,.051],[s*(x+.104),y,-.056,.099,.109],
+          [s*(x+.267),y+.017,-.331,.084,.082],[s*(x+.411),y+.136,end,0]],8);
+        shell(i === 0 ? hornColor : gold, [[s*(x+.164),y+.035,-.109,0],
+          [s*(x+.264),y+.089,-.29,.052,.026],[s*(x+.419),y+.136,end,0]],6);
+      }
+      const root = new V3(s*.319,browHeight,-.13);
+      hornBases.push(root);
+      const path = [[0,0,0,.174],[.126,.15,-.141,.191],[.257,.211,-.356,.157],
+        [.379,.297,-.584,.114],[.422,.428,-.823,.078],[.396,.642,-1.06,.041],[.303,.928,-1.25,0]];
+      const sweep = path.map(([a,b,c,r],i) => [root.x+s*a*reach,root.y+b*reach,root.z+c*reach,r*(.8+si*.078),r*(.88+si*.078),.31+i*.159]);
+      shell(hornColor,sweep,12);
+      if (hl >= 5) lit(tint(this.bl.color,2), sweep.slice(2).map(([x,y,z,w]) => [x,y+w,z,w*.26]));
+      for (let i = 1; i <= 2; i++) {
+        const rim = sweep[i].slice(0,5);
+        rim[3] *= 1.06; rim[4] *= 1.06;
+        shell(gold,[rim,[rim[0]+s*.021,rim[1]+.017,rim[2]-.039,rim[3],rim[4]]]);
+      }
+      if (si >= 2 || hl >= 2) shell(hornColor,[sweep[2],[s*(.34+.497*reach),.35+.27*reach,-.61*reach,.082],
+        [s*(.34+.69*reach),.35+.58*reach,-.83*reach,0]]);
+      if (si >= 3) shell(hornColor,[[s*.355,.024,-.2,.122],[s*.55,.08,-.52,.128],
+        [s*.82,.17,-.76,.086],[s*1.05,.415,-1.15,0]]);
     }
-    if (si >= 3) horn([0, 0.08, 0.95 * sk], [0, 0.85, 0.5], [0, 0.95, -0.2], 0.25 * lm + 0.05 * si, 0.04);
-    if (si >= 4) for (let k = 0; k < 5; k++) { const a = (k / 4 - 0.5) * 2.2; horn([Math.sin(a) * 0.2, 0.3 + Math.cos(a) * 0.05, -0.32], [Math.sin(a) * 0.5, 0.75, -0.6], [Math.sin(a) * 0.2, 0.4, -0.9], (0.7 + Math.cos(a) * 0.3) * lm, 0.05); }
+    // Ridged nasal shield, with bloodline-coloured inlays between the scales.
+    for (let i = 0; i < 4; i++) {
+      const z = [.99,.74,.47,.19][i]*sk, y = [.125,.165,.259,.413+juv*.066][i];
+      const w = .122 + i*.051;
+      shell(plate, [[0,y-.048,z+.14,.07],[0,y,z,w,.086],[0,y+.105,z-.19,w*.67,.085],[0,y+.213,z-.416,0]],8);
+      lit(this.glowCol, [[0,y+.074,z+.035,0],[0,y+.136,z-.103,.037,.029],[0,y+.206,z-.334,0]]);
+    }
+    if (si >= 2) shell(hornColor, [[0,.092,1.08*sk,.088],[0,.214,1.11*sk,.079],[0,.18+.096*si,1.03*sk,0]]);
+    if (si === 4 || hl >= 4) {
+      for (let i = -1; i <= 1; i++) shell(hornColor,
+        [[i*.145,.41,-.17,.09],[i*.219,.633,-.43,.09],[i*.351,1.312-Math.abs(i)*.25,-reach*.76,0]]);
+    }
+    disp.push(...sculpt.finish());
     // gems (Hoard Hunger)
     const gl = L.hoard || 0;
     if (gl) { const gg = keep(new THREE.OctahedronGeometry(0.06 + gl * 0.015, 0)); hornBases.forEach((b) => { for (let k = 0; k < gl; k++) { const m = new THREE.Mesh(gg, this.gemMat); m.position.copy(b).add(new V3(Math.sign(b.x) * 0.04, 0.04 + k * 0.09, -0.02 - k * 0.08)); head.add(m); } }); const c = new THREE.Mesh(gg, this.gemMat); c.position.set(0, 0.36, 0.05); c.scale.setScalar(1.6); head.add(c); }
@@ -282,8 +313,8 @@ export class Dragon {
     }
     // mouth glow + breath origin
     const mouth = new THREE.Object3D(); mouth.position.set(0, -0.06, 1.25 * sk); head.add(mouth);
-    const mg = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: this.glowCol, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false })); mg.scale.setScalar(1.2); mouth.add(mg);
-    const hs = (1 + juv * 0.38) * sc; head.scale.setScalar(hs);
+    const mg = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: this.glowCol, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false })); mg.scale.setScalar(1.2); mouth.add(mg); disp.push(mg.material);
+    const hs = (1.29 + juv * 0.03) * sc; head.scale.setScalar(hs);
     return { pivot, head, jaw, mouth, mouthGlow: mg, eyes, frill, scale: sc, dispose: () => disp.forEach((g) => g.dispose()) };
   }
 
@@ -293,9 +324,9 @@ export class Dragon {
     this.t += dt; const t = this.t, g = this.growth, L = this.levels, gi = clamp(g / 4, 0, 1), juv = clamp(1 - g / 3, 0, 1);
     const boost = o.boost || 0, bank = o.bank || 0;
     // proportions lerp continuously with growth
-    const neckLen = lerp(1.25, 2.7, gi), tailLen = lerp(3.0, 7.2, gi) * (1 + (L.tail || 0) * 0.04);
-    const bodyR = lerp(0.62, 0.58, gi) * (1 + (L.bulk || 0) * 0.03);
-    const ws = lerp(0.6, 1.22, smooth(gi)) * (1 + (L.wings || 0) * 0.1);
+    const neckLen = lerp(1.25, 2.35, gi), tailLen = lerp(3.0, 7.2, gi) * (1 + (L.tail || 0) * 0.04);
+    const bodyR = lerp(0.61, 0.725, gi) * (1 + (L.bulk || 0) * 0.03);
+    const ws = lerp(0.73, 1.08, smooth(gi)) * (1 + (L.wings || 0) * 0.1);
     // flap
     const freq = lerp(2.3, 1.6, gi) * (1 + boost * 0.6) * (0.75 + (o.flap ?? 1) * 0.35);
     this.flapPh += dt * freq * Math.PI * 2;
@@ -347,7 +378,7 @@ export class Dragon {
     }
     // ---- spines along the back
     const sl = L.spines || 0;
-    let si = 0; const spineSize = lerp(0.05, 0.5, smooth(gi)) * (1 + sl * 0.14);
+    let si = 0; const spineSize = lerp(0.24, 0.57, smooth(gi)) * (1 + sl * 0.14);
     for (let i = 2; i < this.N - 1; i += (i < NT ? 2 : 1)) {
       const isNeck = i >= NT + NB, isTail = i < NT;
       if (g < 1.5 && isTail) continue;
@@ -357,11 +388,26 @@ export class Dragon {
       const T = this.loft.T[i], U = this.loft.U[i];
       _a.copy(C[i]).addScaledVector(U, ry[i] * 0.92);
       _b.copy(U).addScaledVector(T, -0.45).normalize(); _q.setFromUnitVectors(UP, _b);
-      _s.set(s * 0.45, s * (isTail ? 0.8 : 1.15), s * 0.45);
+      _s.set(s * .58, s * (isTail ? .92 : 1.23), s * .87);
       _m.compose(_a, _q, _s); this.spines.setMatrixAt(si++, _m); if (si >= 40) break;
     }
     this.spines.count = si; this.spines.instanceMatrix.needsUpdate = true;
     this.spineMat.emissiveIntensity = sl ? 0.4 + sl * 0.35 + Math.sin(t * 4) * 0.2 : (g >= 3.9 ? 0.5 : 0);
+    let count = 0;
+    for (let i = 3; i < this.N - 1; i++) {
+      const T = this.loft.T[i], S = this.loft.S[i], U = this.loft.U[i];
+      const length = C[i].distanceTo(C[i-1]);
+      for (const side of [-1,1]) {
+        _a.copy(C[i]).addScaledVector(U,ry[i]*.54).addScaledVector(S,side*rx[i]*.773);
+        _b.copy(U).multiplyScalar(.54).addScaledVector(S,side*.84).normalize();
+        _c.crossVectors(_b,T);
+        _m.makeBasis(_c,_b,T);
+        _s.set(rx[i]*.89,ry[i]*.88,length*1.08);
+        this.scutes.setMatrixAt(count++,_m.scale(_s).setPosition(_a));
+      }
+    }
+    this.scutes.count = count;
+    this.scutes.instanceMatrix.needsUpdate = true;
     // ---- iron plates
     const il = L.iron || 0; let pi = 0;
     if (il) {
@@ -382,11 +428,11 @@ export class Dragon {
     _a.subVectors(C[0], C[1]).normalize(); this.tailTip.position.copy(C[0]); this.tailTip.quaternion.setFromUnitVectors(_b.set(0, 0, -1), _a);
     const tts = lerp(0.6, 1.1, gi); this.tailTip.scale.setScalar(tts);
     // ---- wings
-    const wr = (this.wings[0].base.position.z = 0.8, this.wings[1].base.position.z = 0.8);
-    for (const W of this.wings) this.poseWing(W, ws, ph, amp, boost, gi, wr);
+    this.poseWings(ws,ph,amp,boost);
     // ---- legs: tucked in flight, forelegs rake forward on claw
     const ck = this.clawT > 0 ? Math.sin(clamp(1 - this.clawT / 0.45, 0, 1) * Math.PI) : 0;
     for (const lg of this.legs) {
+      lg.hip.scale.set(lg.side*(1+gi*.39),1+gi*.32,1+gi*.39);
       if (lg.front) { lg.hip.rotation.x = 0.9 - ck * 2.2; lg.knee.rotation.x = -1.3 + ck * 1.1; }
       else { lg.hip.rotation.x = 1.35 + Math.sin(ph) * 0.05; lg.knee.rotation.x = -0.9; }
       lg.hip.rotation.z = lg.side * 0.15;
@@ -399,8 +445,8 @@ export class Dragon {
     this.chestGlow.scale.setScalar(1.4 + fu * 0.35);
     _a.copy(C[NT + NB + 3]).add(_b.set(0, -0.25, 0)); this.throatGlow.position.copy(_a);
     this.throatGlow.material.opacity = clamp(this.breathT * 0.6 + fu * 0.08 + roarK * 0.6, 0, 1); this.throatGlow.scale.setScalar(1.0 + fu * 0.2);
-    this.skinMat.emissiveIntensity = vn * 0.55 + (g >= 3 ? 0.25 : 0) + (vn ? Math.sin(t * 3.2) * 0.25 : 0) + this.evolveGlow * 2;
-    this.memMat.emissiveIntensity = 0.04 + this.evolveGlow * 1.5 + (L.wake ? 0.15 : 0);
+    this.skinMat.emissiveIntensity = vn * 0.29 + (g >= 3 ? 0.25 : 0) + (vn ? Math.sin(t * 3.2) * 0.25 : 0) + this.evolveGlow * 2;
+    this.memMat.emissiveIntensity = 1.0 + this.evolveGlow * 1.5 + (L.wake ? 0.15 : 0);
     this.auraGlow.material.opacity = (g >= 3.9 ? 0.18 + Math.sin(t * 2) * 0.05 : 0) + this.evolveGlow * 0.6;
     this.edgeMat.opacity = clamp((L.wings || 0) * 0.22 + (g >= 3.9 ? 0.35 : 0), 0, 0.9) * (0.8 + Math.sin(t * 6) * 0.2);
     for (const h of this.heads) h.mouthGlow.material.opacity = clamp(this.breathT * 0.9 + roarK, 0, 1);
@@ -417,40 +463,18 @@ export class Dragon {
     if (h.frill.children.length) { const fl = 1 + (this.roarT > 0 ? 0.5 : 0); h.frill.scale.setScalar(damp1(h.frill.scale.x, fl, 10, 0.016)); }
   }
 
-  poseWing(W, ws, ph, amp, boost, gi, _) {
-    const lag = (d) => Math.sin(ph - d);
-    const flap = amp * Math.sin(ph) + 0.12;
-    const sd = W.side;
-    W.sh.rotation.set(0, (0.42 + boost * 0.7) * sd, flap);
-    const bt = 1 + gi * 0.15; W.hum.scale.set(1.05 * ws, bt, bt); W.el.position.set(1.05 * ws, 0, 0);
-    W.el.rotation.set(0, (-1.0 + boost * 0.35) * sd, amp * 0.45 * lag(0.6));
-    W.fore.scale.set(1.35 * ws, bt, bt); W.wr.position.set(1.35 * ws, 0, 0);
-    W.wr.rotation.set(0, 0, amp * 0.35 * lag(1.1));
-    const spread = 1 - boost * 0.55, fl = [2.7, 2.6, 2.2], fa = [0.45, 1.08, 1.78];
-    W.fingers.forEach((F, k) => { F.f.rotation.set(0, (fa[k] * spread + 0.05 * k) * sd, -0.05 * k + amp * 0.25 * lag(1.4 + k * 0.2)); F.m.scale.set(fl[k] * ws, bt, bt); F.tip.position.set(fl[k] * ws, 0, 0); F.mid.position.set(fl[k] * ws * 0.5, 0, 0); });
-    W.base.updateMatrixWorld(true);
-    // membrane points in body space
-    const inv = _m.copy(this.body.matrixWorld).invert();
-    const P = W.pts, wp = (o, v) => v.setFromMatrixPosition(o.matrixWorld).applyMatrix4(inv);
-    wp(W.wr, P[0]); wp(W.fingers[0].tip, P[1]); wp(W.fingers[1].tip, P[3]); wp(W.fingers[2].tip, P[5]);
-    P[7].set(W.side * 0.4, 0.22, -1.35); P[8].set(W.side * 0.5, 0.32, -0.3); wp(W.el, P[9]); wp(W.sh, P[10]);
-    const scal = (out, a, b, k) => out.lerpVectors(a, b, 0.5).lerp(P[0], k);
-    scal(P[2], P[1], P[3], 0.2); scal(P[4], P[3], P[5], 0.22); scal(P[6], P[5], P[7], 0.25);
-    for (let k = 0; k < 11; k++) { W.mp[k * 3] = P[k].x; W.mp[k * 3 + 1] = P[k].y; W.mp[k * 3 + 2] = P[k].z; }
-    W.mem.geometry.attributes.position.needsUpdate = true; W.mem.geometry.computeVertexNormals();
-    // trailing-edge ribbon
-    for (let k = 0; k < 7; k++) { const p = P[k + 1]; _a.copy(p).lerp(P[0], 0.07); W.ep.set([p.x, p.y, p.z, _a.x, _a.y, _a.z], k * 6); }
-    W.edge.geometry.attributes.position.needsUpdate = true;
-  }
-
   // Short white-hot flash on evolution.
   evolveFlash() { this.evolveGlow = 1.6; }
   roar() { this.roarT = 0.9; }
   claw() { this.clawT = 0.45; }
   tailWorld(out) { return out.copy(this.C[0]).applyMatrix4(this.body.matrixWorld); }
   dispose() {
-    this.root.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
-    [this.skinMat, this.hornMat, this.toothMat, this.crystalMat, this.eyeMat, this.memMat, this.boneMat, this.plateMat, this.spineMat, this.gemMat, this.edgeMat, this.frillMat, this.skinMat2].forEach((m) => m && m.dispose());
+    this.root.traverse(o => {
+      if (o.isSprite) o.material.dispose();
+      else if (o.geometry) o.geometry.dispose();
+      if (o.isInstancedMesh) o.dispose();
+    });
+    [this.skinMat, this.hornMat, this.toothMat, this.crystalMat, this.memMat, this.hideMat, this.veinMat, this.plateMat, this.spineMat, this.gemMat, this.edgeMat, this.frillMat].forEach((m) => m && m.dispose());
   }
 }
 function damp1(a, b, k, dt) { return a + (b - a) * (1 - Math.exp(-k * dt)); }
